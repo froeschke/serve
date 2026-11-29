@@ -16,7 +16,7 @@ The page refreshes every 15 seconds and shows:
 
 - projects grouped by repository, with every primary checkout and workspace;
 - running, stopped or incomplete status;
-- app, Mailpit, Vite and S3 URLs;
+- app, Mailpit, Vite or Node dev server, and S3 URLs;
 - branch, clone status and source environment;
 - planned services with container state, health and image;
 - the shared proxy state and Docker availability.

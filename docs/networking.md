@@ -9,6 +9,7 @@ Every environment gets exactly one app label under `.localhost`:
 | Application | `https://<slug>.localhost` |
 | Mailpit | `https://<slug>-mail.localhost` |
 | Vite/HMR | `https://<slug>-vite.localhost` |
+| Node dev server/HMR | `https://<slug>-node.localhost` |
 | S3/Floci | `https://<slug>-s3.localhost` |
 
 Only single-label names are allowed. `shop.localhost` is valid;

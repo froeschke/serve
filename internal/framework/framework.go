@@ -14,6 +14,7 @@ import (
 
 type ProjectFiles struct {
 	Root             string
+	NodeDirectory    string
 	Artisan          bool
 	ComposerJSON     []byte
 	ComposerLock     []byte
@@ -24,7 +25,7 @@ type ProjectFiles struct {
 	EnvExampleExists bool
 }
 
-func LoadFiles(root string) (ProjectFiles, error) {
+func LoadFiles(root, nodeDirectory string) (ProjectFiles, error) {
 	f := ProjectFiles{Root: root, Env: map[string]string{}, EnvExample: map[string]string{}}
 	if _, err := os.Stat(filepath.Join(root, "artisan")); err == nil {
 		f.Artisan = true
@@ -36,7 +37,15 @@ func LoadFiles(root string) (ProjectFiles, error) {
 	if f.ComposerLock, err = os.ReadFile(filepath.Join(root, "composer.lock")); err != nil && !os.IsNotExist(err) {
 		return f, fmt.Errorf("read composer.lock: %w", err)
 	}
-	if f.PackageJSON, err = os.ReadFile(filepath.Join(root, "package.json")); err != nil && !os.IsNotExist(err) {
+	f.NodeDirectory, err = node.Locate(root, nodeDirectory)
+	if err != nil {
+		return f, err
+	}
+	nodeRoot := root
+	if f.NodeDirectory != "" {
+		nodeRoot = filepath.Join(root, f.NodeDirectory)
+	}
+	if f.PackageJSON, err = os.ReadFile(filepath.Join(nodeRoot, "package.json")); err != nil && !os.IsNotExist(err) {
 		return f, fmt.Errorf("read package.json: %w", err)
 	}
 	if f.Env, f.EnvExists, err = env.ParseFile(filepath.Join(root, ".env")); err != nil {

@@ -16,14 +16,24 @@ var SupportedNodeMajors = []string{"22", "24"}
 
 const DefaultNodeMajor = "22"
 
+const (
+	// DevServerVite is Laravel's Vite integration: a generated wrapper drives
+	// Vite and maintains the public/hot file.
+	DevServerVite = "vite"
+	// DevServerNode runs the package's own dev script as a standalone server.
+	DevServerNode = "node"
+)
+
 type Detection struct {
 	Present        bool              `json:"present"`
+	Directory      string            `json:"directory,omitempty"`
 	PackageManager string            `json:"packageManager"`
 	Version        string            `json:"version"`
 	VersionSource  string            `json:"versionSource"`
 	Script         string            `json:"script"`
 	HasScript      bool              `json:"hasScript"`
 	HasVite        bool              `json:"hasVite"`
+	DevServer      string            `json:"devServer,omitempty"`
 	ViteConfig     string            `json:"viteConfig,omitempty"`
 	Lockfile       string            `json:"lockfile,omitempty"`
 	Scripts        map[string]string `json:"scripts,omitempty"`
@@ -58,31 +68,28 @@ func Detect(root string, packageData []byte, configuredVersion, configuredPM str
 		d.Script = "dev"
 		d.HasScript = true
 	}
-	if _, ok := pkg.Dependencies["vite"]; ok {
+	d.HasVite = hasDependency(pkg, "vite")
+	if config := hasConfigFile(root, viteConfigNames); config != "" {
+		d.ViteConfig = config
 		d.HasVite = true
 	}
-	if _, ok := pkg.DevDependencies["vite"]; ok {
-		d.HasVite = true
-	}
-	for _, name := range []string{"vite.config.js", "vite.config.mjs", "vite.config.ts", "vite.config.cjs", "vite.config.mts", "vite.config.cts"} {
-		if fileExists(filepath.Join(root, name)) {
-			d.ViteConfig = name
+	switch {
+	case d.HasScript:
+		d.DevServer = DevServerForScript(pkg.Scripts["dev"])
+		if d.DevServer == DevServerVite {
 			d.HasVite = true
-			break
 		}
+	case d.HasVite:
+		d.DevServer = DevServerVite
 	}
 
 	switch {
 	case configuredPM != "":
 		d.PackageManager = configuredPM
 	case pkg.PackageManager != "":
-		pm, version, _ := strings.Cut(pkg.PackageManager, "@")
+		pm, _, _ := strings.Cut(pkg.PackageManager, "@")
 		if pm != "" {
 			d.PackageManager = pm
-		}
-		if version != "" && configuredVersion == "" {
-			d.Version = version
-			d.VersionSource = "package.json packageManager"
 		}
 	default:
 		if lock := detectLockfile(root); lock != "" {
@@ -104,12 +111,110 @@ func Detect(root string, packageData []byte, configuredVersion, configuredPM str
 			d.Version = v
 			d.VersionSource = "package.json engines.node"
 		}
-	} else if d.VersionSource == "package.json packageManager" {
-		if major := majorOf(d.Version); major != "" {
-			d.Version = major
-		}
 	}
 	return d, nil
+}
+
+var viteConfigNames = []string{
+	"vite.config.js", "vite.config.mjs", "vite.config.ts",
+	"vite.config.cjs", "vite.config.mts", "vite.config.cts",
+}
+
+// Locate resolves the directory that contains package.json. A configured
+// directory is validated strictly. Without one, Serve accepts the project root
+// when it already looks like a Node app and otherwise looks for a conventional
+// nested frontend such as frontend/, client/, web/ or nuxt/.
+func Locate(root, configured string) (string, error) {
+	if configured != "" {
+		rel, err := relativeDir(configured)
+		if err != nil {
+			return "", err
+		}
+		abs := filepath.Join(root, rel)
+		info, err := os.Stat(abs)
+		if err != nil {
+			return "", fmt.Errorf("node.directory %q: %w", configured, err)
+		}
+		if !info.IsDir() {
+			return "", fmt.Errorf("node.directory %q is not a directory", configured)
+		}
+		if !fileExists(filepath.Join(abs, "package.json")) {
+			return "", fmt.Errorf("node.directory %q does not contain package.json", configured)
+		}
+		return rel, nil
+	}
+	if hasConfigFile(root, viteConfigNames) != "" || packageHasDevServer(filepath.Join(root, "package.json")) {
+		return "", nil
+	}
+	for _, name := range []string{"frontend", "client", "web", "app", "ui", "nuxt"} {
+		if packageHasDevServer(filepath.Join(root, name, "package.json")) || hasConfigFile(filepath.Join(root, name), viteConfigNames) != "" {
+			return name, nil
+		}
+	}
+	return "", nil
+}
+
+// DevServerForScript classifies a package.json dev script. Only a script that
+// invokes Vite itself uses Laravel's Vite integration; every other dev script
+// is treated as a standalone server.
+func DevServerForScript(script string) string {
+	for _, field := range strings.Fields(script) {
+		field = strings.Trim(field, `"'`)
+		if field == "vite" || strings.HasSuffix(field, "/vite") {
+			return DevServerVite
+		}
+	}
+	return DevServerNode
+}
+
+// DefaultDevPort returns the port Serve proxies for a detected dev server.
+func DefaultDevPort(devServer string) int {
+	switch devServer {
+	case DevServerNode:
+		return 3000
+	case DevServerVite:
+		return 5173
+	default:
+		return 0
+	}
+}
+
+func relativeDir(configured string) (string, error) {
+	clean := filepath.Clean(strings.TrimSpace(configured))
+	if clean == "." || clean == "" {
+		return "", nil
+	}
+	if filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return "", fmt.Errorf("node.directory %q must stay inside the project root", configured)
+	}
+	return clean, nil
+}
+
+func hasConfigFile(root string, names []string) string {
+	for _, name := range names {
+		if fileExists(filepath.Join(root, name)) {
+			return name
+		}
+	}
+	return ""
+}
+
+func hasDependency(pkg packageJSON, name string) bool {
+	_, inDeps := pkg.Dependencies[name]
+	_, inDevDeps := pkg.DevDependencies[name]
+	return inDeps || inDevDeps
+}
+
+func packageHasDevServer(path string) bool {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var pkg packageJSON
+	if err := json.Unmarshal(data, &pkg); err != nil {
+		return false
+	}
+	return strings.TrimSpace(pkg.Scripts["dev"]) != ""
 }
 
 func detectLockfile(root string) string {

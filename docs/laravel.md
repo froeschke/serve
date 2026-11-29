@@ -72,6 +72,37 @@ Custom Vite configs are honored. If a config cannot be wrapped, Serve prints a
 diagnostic and leaves the user's config untouched; asset builds remain the
 fallback.
 
+## Standalone Node frontends
+
+A Laravel API can be paired with any Node dev server in the same repository:
+Nuxt, Next, SvelteKit, Remix, a custom server, and so on. For a monorepo layout,
+set `node.directory` (for example `frontend` or `nuxt`) so the package manager,
+lockfile and dev process use that directory. Without a setting, Serve looks for
+a conventional `frontend/`, `client/`, `web/`, `app/`, `ui/` or `nuxt/`
+directory when the project root has no dev server of its own.
+
+The package's `dev` script runs with the detected package manager, receives
+`HOST=0.0.0.0` and `PORT`, and is proxied at `https://<slug>-node.localhost`.
+Its HMR WebSocket uses the same HTTPS origin, so no generated wrapper or
+`public/hot` file is involved. The default port is `3000`; set `node.port` when
+the framework listens elsewhere.
+
+Vite at the project root keeps the Laravel-specific integration described
+above. A root-level non-Vite dev server can be exposed explicitly:
+
+```yaml
+node:
+  dev_server: node
+```
+
+Framework-specific API URLs belong in `env:`. For example:
+
+```yaml
+env:
+  NUXT_API_BASE: http://web
+  NUXT_PUBLIC_API_BASE: https://shop.localhost
+```
+
 ## Useful commands
 
 ```bash

@@ -314,27 +314,38 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 	for _, mount := range nodeConfig.Mounts {
 		volumes = append(volumes, plan.VolumePlan{Source: mount.Source, Target: mount.Target, ReadOnly: mount.ReadOnly})
 	}
+	nodeRoot := "/app"
+	if p.Node.Directory != "" {
+		nodeRoot = "/app/" + filepath.ToSlash(p.Node.Directory)
+	}
 	var run []string
-	if p.Node.Vite {
-		run = []string{"node", "/app/node_modules/.serve/vite-server.mjs"}
-	} else {
+	switch p.Node.DevServer {
+	case node.DevServerVite:
+		run = []string{"node", nodeRoot + "/node_modules/.serve/vite-server.mjs"}
+	case node.DevServerNode:
+		run = node.RunCommand(p.Node.PackageManager, p.Node.Script)
+		// Most Node dev servers read HOST/PORT when the script does not set a
+		// bind address explicitly.
+		env["HOST"] = "0.0.0.0"
+		env["PORT"] = strconv.Itoa(p.Node.Port)
+	default:
 		run = node.RunCommand(p.Node.PackageManager, p.Node.Script)
 	}
-	install := node.InstallCommand(opts.Root, p.Node.PackageManager, p.Node.Lockfile)
+	install := node.InstallCommand(filepath.Join(opts.Root, p.Node.Directory), p.Node.PackageManager, p.Node.Lockfile)
 	command := []string{"sh", "-lc", strings.Join(install, " ") + " && exec " + strings.Join(run, " ")}
-	if p.Node.Vite {
+	if p.Node.DevServer == node.DevServerVite {
 		volumes = append(volumes, plan.VolumePlan{
-			Source: p.Generated["vite-wrapper"], Target: "/app/node_modules/.serve/vite-server.mjs", ReadOnly: true,
+			Source: p.Generated["vite-wrapper"], Target: nodeRoot + "/node_modules/.serve/vite-server.mjs", ReadOnly: true,
 		})
-		env["SERVE_APP_ROOT"] = "/app"
+		env["SERVE_APP_ROOT"] = nodeRoot
 		env["SERVE_VITE_HOST"] = "0.0.0.0"
-		env["SERVE_VITE_PORT"] = "5173"
+		env["SERVE_VITE_PORT"] = strconv.Itoa(p.Node.Port)
 		env["SERVE_VITE_PUBLIC_HOST"] = p.Node.Domain
 		env["SERVE_VITE_PUBLIC_PROTOCOL"] = "https"
 		env["SERVE_VITE_PUBLIC_PORT"] = "443"
 		env["SERVE_VITE_HOT_FILE"] = "/app/public/hot"
 		if p.Node.ViteConfig != "" {
-			env["SERVE_VITE_CONFIG"] = "/app/" + filepath.ToSlash(p.Node.ViteConfig)
+			env["SERVE_VITE_CONFIG"] = nodeRoot + "/" + filepath.ToSlash(p.Node.ViteConfig)
 		}
 	}
 	svc := plan.ServicePlan{
@@ -343,7 +354,7 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 		Image:       image,
 		Command:     command,
 		User:        user,
-		WorkingDir:  "/app",
+		WorkingDir:  nodeRoot,
 		Environment: env,
 		Volumes:     volumes,
 		Restart:     "unless-stopped",
@@ -351,11 +362,14 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 		Networks:    []string{"default", "serve-proxy"},
 		Labels:      labels(nil),
 	}
-	if p.Node.Vite {
-		svc.Proxy = &plan.ProxyRoute{Domain: p.Node.Domain, Port: 5173, Websocket: true}
-		svc.Labels = labels(traefikLabels(p.ProjectID+"-vite", p.Node.Domain, 5173))
+	if p.Node.DevServer == node.DevServerNode {
+		svc.DependsOn = []string{"web"}
+	}
+	if p.Node.DevServer != "" {
+		svc.Proxy = &plan.ProxyRoute{Domain: p.Node.Domain, Port: p.Node.Port, Websocket: true}
+		svc.Labels = labels(traefikLabels(p.ProjectID+"-"+p.Node.DevServer, p.Node.Domain, p.Node.Port))
 		svc.Healthcheck = &plan.Healthcheck{
-			Test:     []string{"CMD-SHELL", "wget -q --spider http://127.0.0.1:5173/ || exit 1"},
+			Test:     []string{"CMD-SHELL", fmt.Sprintf("wget -q --spider http://127.0.0.1:%d/ || exit 1", p.Node.Port)},
 			Interval: "5s", Timeout: "3s", Retries: 60, StartPeriod: "30s",
 		}
 	}

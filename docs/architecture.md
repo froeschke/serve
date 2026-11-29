@@ -19,9 +19,9 @@ serve (Cobra CLI)
 ```
 
 Every environment is one Compose project named `serve-<slug>-<hash>`. Only
-`web`, `mailpit`, `floci`, and the Node/Vite service publish routes through the
-global `serve-proxy` network. Databases, Redis, SMTP and S3 stay on the private
-project network.
+`web`, `mailpit`, `floci`, and the Node dev-server service (Vite or a
+standalone frontend) publish routes through the global `serve-proxy` network.
+Databases, Redis, SMTP and S3 stay on the private project network.
 
 ## Packages
 
@@ -36,7 +36,8 @@ project network.
 - `internal/config` – strict `serve.yaml` and global config schemas.
 - `internal/composer` – manifest/lock parsing, constraints and extensions.
 - `internal/env` – dotenv parsing and redaction.
-- `internal/node` – package manager, Node version and Vite detection.
+- `internal/node` – package manager, Node version, package directory and
+  Vite/standalone dev-server detection.
 - `internal/toolconfig` – host Composer/npm/Git configuration mounts.
 - `internal/framework` – adapter boundary and file loading.
 - `internal/framework/laravel` – Laravel detection, requirements and `.env`
@@ -50,7 +51,7 @@ project network.
 - `internal/certs` – mkcert/internal CA generation, status, trust and renewal.
 - `internal/proxy` – global Traefik stack, routes and status.
 - `internal/doctor` – read-only host checks.
-- `internal/assets` – embedded PHP, Nginx and Vite templates.
+- `internal/assets` – embedded PHP, Nginx and Vite wrapper templates.
 
 ## Lifecycle
 

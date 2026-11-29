@@ -1,6 +1,10 @@
 package config
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestParseRejectsUnknownKeys(t *testing.T) {
 	_, err := Parse([]byte("version: 1\nphp:\n  verison: 8.3\n"), "serve.yaml")
@@ -38,6 +42,36 @@ func TestDefaultProjectIsVersioned(t *testing.T) {
 	}
 	if cfg.Services.Queue.Enabled != Auto {
 		t.Fatal("queue should default to auto")
+	}
+}
+
+func TestParseNestedNodeDirectory(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "frontend"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "frontend", "package.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse([]byte("version: 1\nnode:\n  directory: frontend\n  dev_server: node\n  port: 4000\n"), filepath.Join(root, "serve.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Node.Directory != "frontend" || cfg.Node.DevServer != "node" || cfg.Node.Port != 4000 {
+		t.Fatalf("node config = %+v", cfg.Node)
+	}
+}
+
+func TestParseRejectsInvalidNodeSettings(t *testing.T) {
+	root := t.TempDir()
+	if _, err := Parse([]byte("version: 1\nnode:\n  dev_server: remix\n"), filepath.Join(root, "serve.yaml")); err == nil {
+		t.Fatal("expected an unsupported dev server error")
+	}
+	if _, err := Parse([]byte("version: 1\nnode:\n  directory: ../outside\n"), filepath.Join(root, "serve.yaml")); err == nil {
+		t.Fatal("expected a directory traversal error")
+	}
+	if _, err := Parse([]byte("version: 1\nnode:\n  port: 70000\n"), filepath.Join(root, "serve.yaml")); err == nil {
+		t.Fatal("expected a port range error")
 	}
 }
 

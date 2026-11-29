@@ -133,6 +133,107 @@ func TestBuildPlanSQLiteAndQueue(t *testing.T) {
 	}
 }
 
+func TestBuildPlanNestedFrontend(t *testing.T) {
+	opts := testOptions(t)
+	frontendDir := filepath.Join(opts.Root, "frontend")
+	if err := os.MkdirAll(frontendDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pkg := `{"scripts":{"dev":"next dev"},"dependencies":{"next":"^16.0.0"},"packageManager":"pnpm@10.0.0"}`
+	if err := os.WriteFile(filepath.Join(frontendDir, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(frontendDir, "pnpm-lock.yaml"), []byte("lockfileVersion: '9.0'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.Config.Node.Directory = "frontend"
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Node.Enabled || p.Node.Directory != "frontend" || p.Node.DevServer != "node" {
+		t.Fatalf("node plan = %+v", p.Node)
+	}
+	if p.Node.PackageManager != "pnpm" {
+		t.Fatalf("package manager = %q", p.Node.PackageManager)
+	}
+	if p.Node.Port != 3000 || p.Node.Domain != "shop-node.localhost" {
+		t.Fatalf("node port/domain = %d/%s", p.Node.Port, p.Node.Domain)
+	}
+	if got := p.URLs["node"]; got != "https://shop-node.localhost" {
+		t.Fatalf("node URL = %q", got)
+	}
+	if _, ok := p.URLs["vite"]; ok {
+		t.Fatal("a standalone frontend should not expose a Vite URL")
+	}
+	nodeSvc := p.Service("node")
+	if nodeSvc == nil {
+		t.Fatal("missing node service")
+	}
+	if nodeSvc.WorkingDir != "/app/frontend" {
+		t.Errorf("working dir = %q", nodeSvc.WorkingDir)
+	}
+	if nodeSvc.Proxy == nil || nodeSvc.Proxy.Domain != "shop-node.localhost" || nodeSvc.Proxy.Port != 3000 {
+		t.Errorf("proxy = %+v", nodeSvc.Proxy)
+	}
+	if nodeSvc.Environment["PORT"] != "3000" || nodeSvc.Environment["HOST"] != "0.0.0.0" {
+		t.Errorf("node environment = %v", nodeSvc.Environment)
+	}
+	data, err := compose.RenderProject(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{"working_dir: /app/frontend", "Host(`shop-node.localhost`)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("rendered compose is missing %q", want)
+		}
+	}
+}
+
+func TestBuildPlanExplicitRootDevServer(t *testing.T) {
+	opts := testOptions(t)
+	pkg := `{"scripts":{"dev":"next dev"},"dependencies":{"next":"^16.0.0"}}`
+	if err := os.WriteFile(filepath.Join(opts.Root, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.Config.Node.DevServer = "node"
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Node.DevServer != "node" || p.Node.Domain != "shop-node.localhost" {
+		t.Fatalf("node plan = %+v", p.Node)
+	}
+	if got := p.URLs["node"]; got != "https://shop-node.localhost" {
+		t.Fatalf("node URL = %q", got)
+	}
+}
+
+func TestBuildPlanRootDevScriptWithoutProxy(t *testing.T) {
+	opts := testOptions(t)
+	pkg := `{"scripts":{"dev":"node server.js"}}`
+	if err := os.WriteFile(filepath.Join(opts.Root, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Node.Enabled {
+		t.Fatal("root dev script should still run")
+	}
+	if p.Node.DevServer != "" {
+		t.Fatalf("root dev server should not be proxied without an explicit setting: %+v", p.Node)
+	}
+	if p.Service("node").Proxy != nil {
+		t.Fatal("root dev script without dev_server should not publish a proxy route")
+	}
+}
+
 func TestRenderedComposeIsValidYAML(t *testing.T) {
 	opts := testOptions(t)
 	p, err := services.BuildPlan(opts)

@@ -81,10 +81,15 @@ func (a *Adapter) Inspect(ctx context.Context, root string, files framework.Proj
 		})
 	}
 	req.PHPExtensions = composer.Extensions(m, lock)
-	req.Node, err = node.Detect(root, files.PackageJSON, "", "")
+	nodeRoot := root
+	if files.NodeDirectory != "" {
+		nodeRoot = filepath.Join(root, files.NodeDirectory)
+	}
+	req.Node, err = node.Detect(nodeRoot, files.PackageJSON, "", "")
 	if err != nil {
 		return req, err
 	}
+	req.Node.Directory = files.NodeDirectory
 	req.AppKeyPresent = strings.TrimSpace(files.Env["APP_KEY"]) != ""
 	if _, err := os.Stat(filepath.Join(root, "public", "storage")); err == nil {
 		req.StorageLink = true

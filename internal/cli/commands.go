@@ -253,7 +253,7 @@ func newOpenCommand(opts *Options) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&service, "service", "app", "URL to open: app, mail, s3 or vite")
+	cmd.Flags().StringVar(&service, "service", "app", "URL to open: app, mail, s3, vite or node")
 	return cmd
 }
 
@@ -293,7 +293,14 @@ func printPlan(ui *UI, p *plan.RuntimePlan) {
 		ui.Printf("  database   %s %s\n", p.Database.Driver, p.Database.Version)
 	}
 	if p.Node.Enabled {
-		ui.Printf("  node       %s (%s)\n", p.Node.Version, p.Node.PackageManager)
+		detail := fmt.Sprintf("%s (%s)", p.Node.Version, p.Node.PackageManager)
+		if p.Node.Directory != "" && p.Node.Directory != p.Node.DevServer {
+			detail += " in " + p.Node.Directory
+		}
+		if p.Node.DevServer != "" {
+			detail += ", " + p.Node.DevServer
+		}
+		ui.Printf("  node       %s\n", detail)
 	}
 	if len(p.URLs) > 0 {
 		ui.Printf("  urls\n")

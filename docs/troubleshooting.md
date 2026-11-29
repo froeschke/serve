@@ -71,6 +71,23 @@ a stub or the queue connection is `sync`. Serve does not start a worker for
 serve logs queue
 ```
 
+## A Node frontend is not detected
+
+Check `serve plan`. Serve reads `package.json` from `node.directory` when set,
+otherwise from the project root, then from conventional `frontend/`, `client/`,
+`web/`, `app/`, `ui/` or `nuxt/` directories. For a monorepo:
+
+```yaml
+node:
+  directory: frontend
+  dev_server: node
+  port: 3000
+```
+
+`serve logs node` shows install and dev-server output. Standalone dev servers
+default to port `3000`; set `node.port` if the framework listens elsewhere.
+Vite at the Laravel project root uses the separate `<slug>-vite` route instead.
+
 ## Vite assets or HMR fail
 
 Check `serve logs node` and confirm `https://<slug>-vite.localhost` is reachable.

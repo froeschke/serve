@@ -9,7 +9,8 @@ If the current directory resolves to a Serve project, Serve runs the tool in a
 one-shot container built from that project's PHP or Node image. This keeps
 custom PHP extensions, the project's Node major and its package-manager choice.
 The full stack does not need to be running; Serve generates the Compose file
-and builds the PHP image when necessary.
+and builds the PHP image when necessary. When `node.directory` points at a
+nested frontend, `serve npm` runs from that directory.
 
 ## Outside a project
 

@@ -18,3 +18,10 @@
   `https://localhost` with live container health, URLs, branches and
   workspace clone state. The dashboard process is managed with the global proxy
   lifecycle and refreshes every 15 seconds.
+- Standalone Node frontend support: nested packages via `node.directory`,
+  automatic detection of conventional `frontend/`-style layouts,
+  `node.dev_server`/`node.port` overrides, a managed dev server at
+  `https://<slug>-node.localhost`, and `HOST`/`PORT` injection. Nuxt, Next,
+  SvelteKit, Remix and custom dev servers share one code path; Vite at the
+  Laravel root keeps its HMR/`public/hot` integration.
+  `package.json`'s `packageManager` version no longer overrides the Node major.
