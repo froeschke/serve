@@ -257,6 +257,62 @@ func newOpenCommand(opts *Options) *cobra.Command {
 	return cmd
 }
 
+func newTunnelCommand(opts *Options) *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "tunnel [service]",
+		Short: "Start or stop a Cloudflare quick tunnel",
+		Long: "Start a Cloudflare quick tunnel in a Docker container and print its public URL. " +
+			"The service defaults to the primary application service (web). The tunnel keeps running " +
+			"until it is stopped with `serve tunnel stop` or the environment is stopped with `serve down`.",
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a, ui, err := newApp(cmd, opts)
+			if err != nil {
+				return err
+			}
+			service := ""
+			if len(args) > 0 {
+				service = args[0]
+			}
+			result, err := a.StartTunnel(cmd.Context(), targetArg(opts, nil), service)
+			if err != nil {
+				return err
+			}
+			if opts.JSON {
+				return ui.EmitJSON(result)
+			}
+			ui.Success("Cloudflare tunnel is running for %s", result.Service)
+			ui.Info("%-6s %s", "url", result.URL)
+			return nil
+		},
+	}
+	cmd.AddCommand(&cobra.Command{
+		Use:   "stop",
+		Short: "Stop the Cloudflare quick tunnel",
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a, ui, err := newApp(cmd, opts)
+			if err != nil {
+				return err
+			}
+			result, err := a.StopTunnel(cmd.Context(), targetArg(opts, nil))
+			if err != nil {
+				return err
+			}
+			if opts.JSON {
+				return ui.EmitJSON(result)
+			}
+			if result.Stopped {
+				ui.Success("Cloudflare tunnel stopped")
+			} else {
+				ui.Info("No Cloudflare tunnel is running")
+			}
+			return nil
+		},
+	})
+	return cmd
+}
+
 func newPlanCommand(opts *Options) *cobra.Command {
 	var allowRemote bool
 	cmd := &cobra.Command{

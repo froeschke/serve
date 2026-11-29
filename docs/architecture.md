@@ -22,6 +22,9 @@ Every environment is one Compose project named `serve-<slug>-<hash>`. Only
 `web`, `mailpit`, `floci`, and the Node dev-server service (Vite or a
 standalone frontend) publish routes through the global `serve-proxy` network.
 Databases, Redis, SMTP and S3 stay on the private project network.
+`serve tunnel` adds an on-demand `tunnel.compose.yaml` overlay with a profiled
+`cloudflared` service; its public hostname is read from container logs, not
+planned.
 
 ## Packages
 

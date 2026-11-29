@@ -11,6 +11,7 @@ Every environment gets exactly one app label under `.localhost`:
 | Vite/HMR | `https://<slug>-vite.localhost` |
 | Node dev server/HMR | `https://<slug>-node.localhost` |
 | S3/Floci | `https://<slug>-s3.localhost` |
+| Cloudflare quick tunnel | on demand, runtime `https://<random>.trycloudflare.com` |
 
 Only single-label names are allowed. `shop.localhost` is valid;
 `nested.shop.localhost` is rejected because a wildcard `*.localhost`
@@ -21,6 +22,37 @@ resolver configuration, or runs a DNS server.
 or `::1` in modern browsers and resolvers. `serve doctor` checks Docker, ports
 and certificate state; a client that does not resolve `.localhost` is outside
 Serve's control and needs a client-specific workaround.
+
+## Cloudflare quick tunnels
+
+Quick tunnels are on demand and need no configuration:
+
+```sh
+serve up
+serve tunnel            # primary application service (web)
+serve tunnel mailpit    # any service with an HTTP port
+serve tunnel stop       # stop only the tunnel
+```
+
+Serve writes a `tunnel.compose.yaml` overlay beside the generated Compose file
+and starts a pinned `cloudflare/cloudflared` container with the `tunnel` Compose
+profile. The default target is the service behind the primary application route
+(`web:80`). Other services use their proxy port or known HTTP port. Database,
+Redis, queue and scheduler services are rejected because they are not HTTP.
+
+Cloudflare assigns a random `https://<words>.trycloudflare.com` hostname, which
+Serve reads from the tunnel logs. The hostname changes whenever the tunnel
+container is created. `serve tunnel` waits briefly and prints the URL;
+`serve tunnel stop` stops only that container and leaves the application stack
+running; `serve logs tunnel` prints the cloudflared log.
+
+The profile keeps the tunnel out of `serve up` while preserving it across
+re-runs, and `serve down` removes it with the stack. Only the chosen service is
+tunnelled. The tunnel bypasses Traefik and terminates TLS at Cloudflare, so the
+origin request arrives over HTTP with Cloudflare's forwarded headers. Framework
+absolute-URL generation may need trusted-proxy configuration. Quick tunnels are
+ephemeral, have no uptime guarantee, and are reachable by anyone who learns the
+URL.
 
 ## Shared proxy
 

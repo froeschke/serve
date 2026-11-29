@@ -84,6 +84,21 @@ Traefik. Presigned URLs are generated with the internal endpoint and may not be
 reachable from a browser; see `docs/networking.md`. Real AWS credentials are
 never forwarded to Floci.
 
+## Cloudflare quick tunnel
+
+`serve tunnel [service]` starts an on-demand `tunnel` service using a pinned
+`cloudflare/cloudflared` image. It joins the private project network and runs
+`cloudflared tunnel --no-autoupdate --url http://<service>:<port>`. With no
+service argument, Serve selects the primary application service (`web:80`).
+The resulting `*.trycloudflare.com` hostname is assigned at runtime and read
+from the container log.
+
+The tunnel is defined in a `tunnel.compose.yaml` overlay with the `tunnel`
+Compose profile. It has no persistent data volume, no health check and no
+authentication. `serve tunnel stop` stops only the tunnel container, while
+`serve down` removes it with the rest of the stack; re-running `serve up` keeps
+it running.
+
 ## Queue and scheduler
 
 Queue workers use the PHP image and the same code mount but independent

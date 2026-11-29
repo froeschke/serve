@@ -218,6 +218,7 @@ main { max-width: 1180px; margin: 0 auto; padding: 22px 26px 60px; }
   white-space: nowrap;
 }
 .badge.primary { color: var(--text); }
+.badge.tunnel { color: var(--link); }
 .badge.failed { color: var(--bad); background: var(--bad-bg); border-color: color-mix(in srgb, var(--bad) 24%, var(--border)); }
 .env-meta { display: grid; gap: 1px; min-width: 0; color: var(--muted-text); font-size: 11px; }
 .env-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -445,6 +446,7 @@ function urlChips(project) {
 function badges(project) {
   const parts = [];
   if (project.primary) parts.push(`<span class="badge primary">Primary</span>`);
+  if (project.tunnel?.running) parts.push(`<span class="badge tunnel">Tunnel</span>`);
   if (project.workspaceId) parts.push(`<span class="badge">Workspace</span>`);
   if (["pending", "running", "failed"].includes(project.cloneStatus)) {
     parts.push(`<span class="badge ${project.cloneStatus === "failed" ? "failed" : ""}">Clone ${escapeHTML(project.cloneStatus)}</span>`);

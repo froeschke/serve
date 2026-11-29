@@ -90,6 +90,20 @@ func (a *App) Dashboard(ctx context.Context) (*dashboard.Report, error) {
 							ExitCode: status.Exit,
 							Ports:    status.Ports,
 						})
+						if status.ID != "tunnel" {
+							continue
+						}
+						tunnel := &dashboard.Tunnel{Running: status.Running}
+						if status.Running {
+							if url, err := a.readTunnelURL(ctx, c); err == nil {
+								tunnel.URL = url
+								if project.URLs == nil {
+									project.URLs = map[string]string{}
+								}
+								project.URLs["tunnel"] = url
+							}
+						}
+						project.Tunnel = tunnel
 					}
 					if anyRunning(statuses) {
 						project.Status = state.StatusRunning

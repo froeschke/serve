@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `serve tunnel [service]` starts an on-demand Cloudflare quick tunnel in a
+  pinned `cloudflare/cloudflared` container. It defaults to the primary
+  application service, prints the assigned `*.trycloudflare.com` URL, survives
+  `serve up`, and can be stopped alone with `serve tunnel stop` or removed with
+  `serve down`. The dashboard shows the tunnel state and public URL. No
+  configuration is required.
 - PostgreSQL projects can enable pgvector with `services.database.pgvector`,
   or automatically when `pgvector/pgvector` is installed. Serve uses the pinned
   `pgvector/pgvector` image and creates the `vector` extension on fresh and

@@ -35,10 +35,21 @@ func TestHelpListsCoreCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"up", "workspace", "config", "destroy", "setup", "ps", "dashboard"} {
+	for _, command := range []string{"up", "workspace", "config", "destroy", "setup", "ps", "dashboard", "tunnel"} {
 		if !strings.Contains(out, command) {
 			t.Errorf("help output is missing %q", command)
 		}
+	}
+}
+
+func TestTunnelHelpListsStop(t *testing.T) {
+	testHome(t)
+	out, _, err := runCLI(t, "tunnel", "--help")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out, "stop") {
+		t.Fatalf("tunnel help is missing the stop command:\n%s", out)
 	}
 }
 
