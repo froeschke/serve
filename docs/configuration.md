@@ -37,6 +37,9 @@ node:
   version: "22"
   package_manager: npm           # npm | pnpm | yarn
   script: dev
+  directory: frontend            # package.json location; auto-detected by default
+  dev_server: auto               # auto | vite | node
+  port: 3000                     # defaults to 5173 (Vite) or 3000 (Node server)
 
 services:
   database:
@@ -81,6 +84,14 @@ compose:
 
 `auto` means “enable when project detection says it is needed”. A boolean or
 the strings `true`/`false` are also accepted for toggles.
+
+`node.directory` is relative to the project root and must contain
+`package.json`. When omitted, Serve uses the root `package.json`, or finds a
+conventional nested frontend such as `frontend/` or `nuxt/` when the root has
+no dev server. `node.dev_server` overrides detection: `vite` uses Laravel's Vite
+integration, `node` runs the package's dev script as a standalone server, and
+`auto` picks based on the script and directory. Standalone dev servers are at
+`https://<slug>-node.localhost`; Vite at `https://<slug>-vite.localhost`.
 
 ## Global config
 

@@ -2,8 +2,9 @@
 
 Serve runs Laravel applications in local Docker Compose stacks with a shared
 Traefik proxy, trusted HTTPS on `*.localhost`, a managed database, Redis,
-queue workers, the scheduler, Vite and Mailpit. Every workspace is a native Git
-worktree with its own isolated stack.
+queue workers, the scheduler, Vite, standalone Node frontends (Nuxt, Next,
+SvelteKit and similar) and Mailpit. Every workspace is a native Git worktree
+with its own isolated stack.
 
 Serve is a single Go binary. It never edits `/etc/hosts`, never configures DNS,
 never runs migrations or seeders, and never deletes project data on `serve down`.
@@ -33,7 +34,8 @@ serve up
 
 The first run:
 
-1. Detects Laravel, PHP constraints, database, Redis, queues and Vite.
+1. Detects Laravel, PHP constraints, database, Redis, queues, Vite or a
+   standalone Node frontend.
 2. Generates a PHP image based on
    [`serversideup/php`](https://serversideup.net/open-source/docker-php/), plus
    an Nginx config and a Compose file under Serve's data directory. Nothing is
@@ -72,6 +74,42 @@ set in the host environment.
 
 SSH agent/private-key forwarding is intentionally not automatic; use HTTPS
 tokens in Composer/npm configuration for private repositories.
+
+## Node frontends
+
+A Laravel project can keep a separate Node frontend (Nuxt, Next, SvelteKit,
+Remix, a custom Vite app, and so on) in a subdirectory. Serve finds a
+conventional `frontend/`, `client/`, `web/`, `app/`, `ui/` or `nuxt/`
+directory automatically, or you can point at it:
+
+```yaml
+# serve.yaml
+version: 1
+node:
+  directory: nuxt
+  package_manager: pnpm
+  port: 3000
+```
+
+The package's own `dev` script runs with the detected package manager and is
+proxied at `https://<slug>-node.localhost`. Its lockfile and `package.json` are
+read from the configured directory, while Laravel keeps using the project root.
+HMR and WebSocket traffic use the same HTTPS origin. `HOST=0.0.0.0` and
+`PORT=<node.port>` are set for the dev process; use `node.port` when the
+framework does not listen on the generic default `3000`.
+
+Vite at the Laravel project root keeps its dedicated integration:
+`https://<slug>-vite.localhost` and the managed `public/hot` file. To expose a
+root-level non-Vite dev server, set `node.dev_server: node`.
+
+Framework-specific settings such as API URLs belong in `env:`, which is
+injected into the Node container as well:
+
+```yaml
+env:
+  NUXT_API_BASE: http://web
+  NUXT_PUBLIC_API_BASE: https://shop.localhost
+```
 
 ## Dashboard
 
@@ -132,6 +170,8 @@ directory.
 - The application is served at `https://<slug>.localhost`.
 - Mailpit is at `https://<slug>-mail.localhost`.
 - Vite HMR is at `https://<slug>-vite.localhost` (WebSocket over TLS).
+- A standalone Node frontend is at `https://<slug>-node.localhost` (HMR over
+  the same secure WebSocket origin).
 - The S3 emulator (Floci) is at `https://<slug>-s3.localhost`.
 - Only single-label `*.localhost` domains are accepted. Serve never modifies
   host DNS or `/etc/hosts`; `*.localhost` resolves to loopback by convention.
@@ -190,6 +230,9 @@ node:
   version: "22"
   package_manager: npm           # npm|pnpm|yarn
   script: dev
+  # directory: frontend          # package.json location; auto-detected
+  dev_server: auto               # auto|vite|node
+  port: 3000                     # defaults to 5173 for Vite, 3000 for a Node server
 
 services:
   database:

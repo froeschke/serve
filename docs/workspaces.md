@@ -75,8 +75,9 @@ from inside any workspace.
 
 Serve overrides inherited environment values for each workspace, including:
 
-- `APP_URL`, `VITE_APP_URL`, `SESSION_DOMAIN=null` and a unique
+- `APP_URL`, `VITE_APP_URL` and `SESSION_DOMAIN=null` plus a unique
   `SESSION_COOKIE`;
+- `HOST`/`PORT` for a standalone Node dev server;
 - `DB_*`, `DB_URL`/`DATABASE_URL`;
 - `REDIS_*` and `REDIS_URL`;
 - `MAIL_*` and the workspace Mailpit hostname;

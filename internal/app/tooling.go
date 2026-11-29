@@ -48,16 +48,19 @@ func (a *App) Npm(ctx context.Context, target string, args []string) error {
 		return err
 	}
 	c, resolveErr := a.Resolve(ctx, ResolveOptions{Target: canonical, Register: false})
-	if resolveErr == nil && c.Plan.Node.Enabled && c.Plan.HasService("node") && hasProjectMarker(canonical, "package.json") {
+	if resolveErr == nil && c.Plan.Node.Enabled && c.Plan.HasService("node") {
 		if err := a.ensureToolProject(ctx, c, "node"); err != nil {
 			return err
 		}
 
 		// The planned node service already mounts the host npm/Yarn files.
+		opts := runOptions(c, toolconfig.Config{Env: toolconfig.Node(homeDir()).Env})
+		if c.Plan.Node.Directory != "" {
+			opts.Workdir = "/app/" + filepath.ToSlash(c.Plan.Node.Directory)
+		}
 		return a.Docker.ComposeRunWith(ctx,
 			a.Paths.ProjectDir(c.Plan.ProjectID), c.Plan.ProjectID, a.composeFiles(c),
-			"node", true,
-			runOptions(c, toolconfig.Config{Env: toolconfig.Node(homeDir()).Env}),
+			"node", true, opts,
 			append([]string{"npm"}, args...)...)
 	}
 	image, err := services.NodeImage(a.Global.Node.Version)

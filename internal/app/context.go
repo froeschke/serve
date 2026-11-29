@@ -301,7 +301,7 @@ func domainFor(slug string) string {
 }
 
 func (a *App) buildContext(ctx context.Context, canonical string, cfg config.Project, cfgPath string, env *state.Environment, repoRecord *state.Repository, repo *git.Repo, allowRemote bool, register bool) (*Context, error) {
-	files, err := framework.LoadFiles(canonical)
+	files, err := framework.LoadFiles(canonical, cfg.Node.Directory)
 	if err != nil {
 		return nil, err
 	}

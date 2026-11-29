@@ -89,6 +89,9 @@ type Node struct {
 	Version        string `yaml:"version,omitempty"`
 	PackageManager string `yaml:"package_manager,omitempty"`
 	Script         string `yaml:"script,omitempty"`
+	Directory      string `yaml:"directory,omitempty"`
+	DevServer      string `yaml:"dev_server,omitempty"`
+	Port           int    `yaml:"port,omitempty"`
 }
 
 type Services struct {
@@ -228,7 +231,7 @@ func strictUnmarshal(data []byte, out any, source string) error {
 var knownKeys = map[string]map[string]bool{
 	"":                   set("version", "name", "framework", "domain", "php", "node", "services", "routing", "workspace", "env", "compose"),
 	"php":                set("version", "extensions", "dockerfile"),
-	"node":               set("enabled", "version", "package_manager", "script"),
+	"node":               set("enabled", "version", "package_manager", "script", "directory", "dev_server", "port"),
 	"services":           set("database", "redis", "mailpit", "floci", "queue", "scheduler"),
 	"services.database":  set("driver", "version", "database", "expose_port", "port"),
 	"services.redis":     set("enabled"),
@@ -367,6 +370,25 @@ func (c *Project) Validate(root string) error {
 	default:
 		return fmt.Errorf("node.package_manager %q is not supported (npm, pnpm, yarn, bun)", c.Node.PackageManager)
 	}
+	switch c.Node.DevServer {
+	case "", "auto", "vite", "node":
+	default:
+		return fmt.Errorf("node.dev_server %q is not supported (auto, vite, node)", c.Node.DevServer)
+	}
+	if c.Node.Port < 0 || c.Node.Port > 65535 {
+		return fmt.Errorf("node.port is out of range")
+	}
+	if c.Node.Directory != "" {
+		if err := checkRelativeDir(root, c.Node.Directory, "node.directory"); err != nil {
+			return err
+		}
+		if _, err := os.Stat(filepath.Join(root, c.Node.Directory, "package.json")); err != nil {
+			if errors.Is(err, os.ErrNotExist) {
+				return fmt.Errorf("node.directory %q does not contain package.json", c.Node.Directory)
+			}
+			return fmt.Errorf("node.directory %q: %w", c.Node.Directory, err)
+		}
+	}
 	switch c.Services.Database.Driver {
 	case "", "sqlite", "mysql", "mariadb", "postgres", "postgresql", "pgsql", "none":
 	default:
@@ -396,6 +418,27 @@ func (c *Project) Validate(root string) error {
 		if !regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`).MatchString(key) {
 			return fmt.Errorf("invalid env key %q", key)
 		}
+	}
+	return nil
+}
+
+func checkRelativeDir(root, rel, field string) error {
+	if filepath.IsAbs(rel) {
+		return fmt.Errorf("%s must be relative to the project root", field)
+	}
+	clean := filepath.Clean(rel)
+	if clean == ".." || strings.HasPrefix(clean, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("%s must stay inside the project root", field)
+	}
+	info, err := os.Stat(filepath.Join(root, clean))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("%s %q does not exist", field, rel)
+		}
+		return fmt.Errorf("%s %q: %w", field, rel, err)
+	}
+	if !info.IsDir() {
+		return fmt.Errorf("%s %q is not a directory", field, rel)
 	}
 	return nil
 }

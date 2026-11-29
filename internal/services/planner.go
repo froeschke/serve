@@ -185,8 +185,8 @@ func BuildPlan(opts Options) (*plan.RuntimePlan, error) {
 	if flociEnabled {
 		p.URLs["s3"] = "https://" + p.Floci.Domain
 	}
-	if p.Node.Enabled && p.Node.Vite {
-		p.URLs["vite"] = "https://" + p.Node.Domain
+	if p.Node.Enabled && p.Node.DevServer != "" {
+		p.URLs[p.Node.DevServer] = "https://" + p.Node.Domain
 	}
 	if opts.Config.Routing.HTTPS == config.False {
 		p.Diagnostics = append(p.Diagnostics, plan.Diagnostic{
@@ -338,8 +338,20 @@ func planDatabase(opts Options) (plan.DatabasePlan, error) {
 
 func planNode(opts Options) (plan.NodePlan, error) {
 	det := opts.Requirements.Node
+	dir := det.Directory
+	if opts.Config.Node.Directory != "" {
+		located, err := node.Locate(opts.Root, opts.Config.Node.Directory)
+		if err != nil {
+			return plan.NodePlan{}, err
+		}
+		dir = located
+	}
+	nodeRoot := opts.Root
+	if dir != "" {
+		nodeRoot = filepath.Join(opts.Root, dir)
+	}
 
-	reDetected, err := node.Detect(opts.Root, mustReadPackageJSON(opts.Root), opts.Config.Node.Version, opts.Config.Node.PackageManager)
+	reDetected, err := node.Detect(nodeRoot, readPackageJSON(nodeRoot), opts.Config.Node.Version, opts.Config.Node.PackageManager)
 	if err != nil {
 		return plan.NodePlan{}, err
 	}
@@ -347,6 +359,11 @@ func planNode(opts Options) (plan.NodePlan, error) {
 		reDetected.Present = true
 	}
 	det = reDetected
+	det.Directory = dir
+	if opts.Config.Node.Enabled == config.False {
+		return plan.NodePlan{Enabled: false}, nil
+	}
+
 	script := opts.Config.Node.Script
 	if script != "" {
 		if _, ok := det.Scripts[script]; !ok {
@@ -354,16 +371,46 @@ func planNode(opts Options) (plan.NodePlan, error) {
 		}
 		det.Script = script
 		det.HasScript = true
+		if opts.Config.Node.DevServer == "" || opts.Config.Node.DevServer == "auto" {
+			det.DevServer = node.DevServerForScript(det.Scripts[script])
+			if det.DevServer == node.DevServerVite {
+				det.HasVite = true
+			}
+		}
 	}
-	enabled := opts.Config.Node.Enabled.Value(det.Present && (det.HasScript || det.HasVite))
+
+	switch opts.Config.Node.DevServer {
+	case "", "auto":
+		// At the project root, non-Vite dev scripts keep their previous
+		// background-only behavior unless node.dev_server: node is explicit.
+		// Nested packages are served as whatever their script/dev server is.
+		if dir == "" && det.DevServer == node.DevServerNode {
+			det.DevServer = ""
+		}
+	case node.DevServerVite:
+		if !det.HasVite {
+			return plan.NodePlan{}, fmt.Errorf("node.dev_server is vite but the vite package was not detected in %s", displayNodeDirectory(dir))
+		}
+		det.DevServer = node.DevServerVite
+	case node.DevServerNode:
+		if !det.HasScript {
+			return plan.NodePlan{}, fmt.Errorf("node.dev_server is node but package.json has no dev script in %s", displayNodeDirectory(dir))
+		}
+		det.DevServer = node.DevServerNode
+	}
+
+	enabled := opts.Config.Node.Enabled.Value(det.Present && (det.HasScript || det.DevServer != ""))
 	if !enabled {
 		return plan.NodePlan{Enabled: false}, nil
 	}
 	if !det.Present {
 		return plan.NodePlan{}, fmt.Errorf("node is enabled but package.json is missing")
 	}
-	if !det.HasScript && !det.HasVite {
-		return plan.NodePlan{}, fmt.Errorf("node is enabled but package.json has no dev script and Vite was not detected; add a dev script or set node.enabled: false")
+	if det.DevServer == "" && !det.HasScript {
+		return plan.NodePlan{}, fmt.Errorf("node is enabled but package.json has no dev script; add one or set node.enabled: false")
+	}
+	if det.DevServer == node.DevServerNode && !det.HasScript {
+		return plan.NodePlan{}, fmt.Errorf("node.dev_server is node but package.json has no dev script")
 	}
 	if det.PackageManager == "bun" {
 		return plan.NodePlan{}, fmt.Errorf("bun is not supported by Serve v1; use npm, pnpm or yarn")
@@ -371,24 +418,41 @@ func planNode(opts Options) (plan.NodePlan, error) {
 	if err := node.ValidateMajor(det.Version); err != nil {
 		return plan.NodePlan{}, err
 	}
+	port := opts.Config.Node.Port
+	if port == 0 {
+		port = node.DefaultDevPort(det.DevServer)
+	}
+	domain := ""
+	if det.DevServer != "" {
+		domain = serviceDomain(opts.Domain, det.DevServer)
+	}
 	return plan.NodePlan{
 		Enabled:        true,
 		Version:        det.Version,
 		PackageManager: det.PackageManager,
 		Script:         det.Script,
-		Domain:         serviceDomain(opts.Domain, "vite"),
-		Vite:           det.HasVite,
+		Directory:      det.Directory,
+		DevServer:      det.DevServer,
+		Port:           port,
+		Domain:         domain,
 		ViteConfig:     det.ViteConfig,
-		Lockfile:       node.Lockfile(opts.Root, det.PackageManager),
+		Lockfile:       node.Lockfile(nodeRoot, det.PackageManager),
 	}, nil
 }
 
-func mustReadPackageJSON(root string) []byte {
+func readPackageJSON(root string) []byte {
 	b, err := os.ReadFile(filepath.Join(root, "package.json"))
 	if err != nil {
 		return nil
 	}
 	return b
+}
+
+func displayNodeDirectory(dir string) string {
+	if dir == "" {
+		return "the project root"
+	}
+	return filepath.ToSlash(dir)
 }
 
 func planQueue(opts Options) (plan.QueuePlan, error) {
@@ -544,7 +608,7 @@ func applyAppEnv(env map[string]string, domain, slug string, nodePlan plan.NodeP
 	if _, ok := env["SANCTUM_STATEFUL_DOMAINS"]; ok {
 		env["SANCTUM_STATEFUL_DOMAINS"] = domain
 	}
-	if nodePlan.Enabled && nodePlan.Vite {
+	if nodePlan.DevServer == node.DevServerVite {
 		env["VITE_APP_URL"] = "https://" + domain
 	}
 }
