@@ -488,6 +488,9 @@ func (a *App) ensureDataServices(ctx context.Context, c *Context) error {
 		if err := a.Docker.WaitHealthy(ctx, dir, c.Plan.ProjectID, a.composeFiles(c), "db", 120*time.Second); err != nil {
 			return err
 		}
+		if err := a.ensurePgvector(ctx, c); err != nil {
+			return err
+		}
 	}
 	if c.Plan.Floci.Enabled && c.Plan.HasService("floci-init") {
 		if err := a.Docker.ComposeRun(ctx, dir, c.Plan.ProjectID, a.composeFiles(c), "floci-init", true, ""); err != nil {
@@ -556,6 +559,9 @@ func (a *App) resetWorkspaceData(ctx context.Context, c *Context) error {
 	}
 	if c.Plan.Database.Driver != "" && c.Plan.Database.Driver != "none" && c.Plan.Database.Driver != "sqlite" {
 		if err := a.dropDatabase(ctx, c); err != nil {
+			return err
+		}
+		if err := a.ensurePgvector(ctx, c); err != nil {
 			return err
 		}
 	}

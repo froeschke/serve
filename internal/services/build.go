@@ -205,6 +205,13 @@ func databaseService(opts Options, p *plan.RuntimePlan, labels func(map[string]s
 		Networks:    []string{"default"},
 		Labels:      labels(nil),
 	}
+	if db.Pgvector {
+		svc.Volumes = append(svc.Volumes, plan.VolumePlan{
+			Source:   p.Generated["pgvector-init"],
+			Target:   "/docker-entrypoint-initdb.d/10-pgvector.sql",
+			ReadOnly: true,
+		})
+	}
 	if db.ExposePort {
 		hostPort := db.HostPort
 		if hostPort == 0 {

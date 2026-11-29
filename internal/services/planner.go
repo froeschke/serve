@@ -203,6 +203,9 @@ func BuildPlan(opts Options) (*plan.RuntimePlan, error) {
 	p.Generated["fpm-conf"] = filepath.Join(projectDir, "php", "www.conf")
 	p.Generated["nginx-conf"] = filepath.Join(projectDir, "nginx", "default.conf")
 	p.Generated["vite-wrapper"] = filepath.Join(projectDir, "vite", "vite-server.mjs")
+	if db.Pgvector {
+		p.Generated["pgvector-init"] = filepath.Join(projectDir, "db", "pgvector.sql")
+	}
 
 	p.Services = buildServices(opts, p)
 
@@ -275,6 +278,13 @@ func planDatabase(opts Options) (plan.DatabasePlan, error) {
 		driver = "sqlite"
 	}
 	db := plan.DatabasePlan{Driver: driver, ExposePort: opts.Config.Services.Database.ExposePort, HostPort: opts.Config.Services.Database.Port}
+	pgvector := opts.Config.Services.Database.Pgvector.Value(req.Pgvector)
+	if pgvector && driver != "postgres" {
+		if opts.Config.Services.Database.Pgvector == config.True {
+			return db, fmt.Errorf("services.database.pgvector requires the postgres driver (driver is %q)", driver)
+		}
+		pgvector = false
+	}
 	switch driver {
 	case "none":
 		db.Driver = "none"
@@ -313,6 +323,12 @@ func planDatabase(opts Options) (plan.DatabasePlan, error) {
 	if err != nil {
 		return db, err
 	}
+	if pgvector {
+		image, err = PgvectorImage(version)
+		if err != nil {
+			return db, err
+		}
+	}
 	db.Version = version
 	db.Database = opts.Config.Services.Database.Database
 	if db.Database == "" {
@@ -323,6 +339,7 @@ func planDatabase(opts Options) (plan.DatabasePlan, error) {
 	db.Port = DatabasePort(driver)
 	db.ServiceID = "db"
 	db.Image = image
+	db.Pgvector = pgvector
 	if opts.Secrets != nil {
 		password, err := opts.Secrets.GetOrCreate(opts.Paths, opts.ProjectID, "db-password")
 		if err != nil {

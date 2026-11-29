@@ -239,6 +239,7 @@ services:
     driver: postgres             # sqlite|postgres|mysql|mariadb|none
     version: "17"
     database: shop
+    pgvector: auto               # vector extension for postgres
     expose_port: false
     port: 5432
   redis:
