@@ -12,10 +12,10 @@ import (
 
 func writePHPDockerfile(c *Context) error {
 	data, err := services.GenerateDockerfile(services.DockerfileOptions{
-		BaseImage:   c.Plan.PHP.Image,
-		Extensions:  c.Plan.PHP.Extensions,
-		Strategies:  c.Plan.PHP.Strategies,
-		ComposerImg: services.ComposerImage,
+		BaseImage:  c.Plan.PHP.Image,
+		Extensions: c.Plan.PHP.Extensions,
+		UID:        c.Plan.UID,
+		GID:        c.Plan.GID,
 	})
 	if err != nil {
 		return fmt.Errorf("generate PHP Dockerfile: %w", err)
