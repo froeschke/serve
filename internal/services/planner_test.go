@@ -164,17 +164,28 @@ func TestGenerateDockerfile(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, err := services.GenerateDockerfile(services.DockerfileOptions{
-		BaseImage:   image,
-		Extensions:  []string{"bcmath", "pdo_pgsql", "redis", "memcached"},
-		ComposerImg: services.ComposerImage,
+		BaseImage:  image,
+		Extensions: []string{"bcmath", "pdo_pgsql", "redis", "memcached"},
+		UID:        501,
+		GID:        20,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"docker-php-ext-install", "pecl install redis", "pecl install memcached", "COPY --from=composer"} {
+	for _, want := range []string{
+		"serversideup/php:8.3-fpm",
+		"apt-get install -y --no-install-recommends git",
+		"install-php-extensions",
+		"docker-php-serversideup-set-id www-data 501:20",
+		"USER www-data",
+		"COPY --chmod=0644 php.ini",
+	} {
 		if !strings.Contains(data, want) {
 			t.Errorf("Dockerfile missing %q:\n%s", want, data)
 		}
+	}
+	if strings.Contains(data, "COPY --from=composer") {
+		t.Errorf("ServerSideUp images already include Composer:\n%s", data)
 	}
 }
 

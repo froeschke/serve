@@ -34,9 +34,11 @@ serve up
 The first run:
 
 1. Detects Laravel, PHP constraints, database, Redis, queues and Vite.
-2. Generates a PHP image, Nginx config and a Compose file under Serve's data
-   directory. Nothing is written into the project except `.env` (copied from
-   `.env.example` when missing) and `public/storage` (Laravel's storage link).
+2. Generates a PHP image based on
+   [`serversideup/php`](https://serversideup.net/open-source/docker-php/), plus
+   an Nginx config and a Compose file under Serve's data directory. Nothing is
+   written into the project except `.env` (copied from `.env.example` when
+   missing) and `public/storage` (Laravel's storage link).
 3. Builds the PHP image and runs `composer install` when `vendor/autoload.php`
    is missing.
 4. Starts the stack behind the shared HTTPS proxy.
