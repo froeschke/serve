@@ -71,6 +71,14 @@ set in the host environment.
 SSH agent/private-key forwarding is intentionally not automatic; use HTTPS
 tokens in Composer/npm configuration for private repositories.
 
+## Dashboard
+
+Open `https://localhost` for a read-only view of every registered
+project, grouped by repository with its primary checkout and workspaces,
+including live service health, URLs, branches and clone status. The dashboard
+starts and stops with the global proxy and needs no explicit port.
+`serve dashboard --open` ensures it is running and opens it.
+
 ## Commands
 
 | Command | Purpose |
@@ -81,6 +89,7 @@ tokens in Composer/npm configuration for private repositories.
 | `serve restart [path]` | Stop and start again. |
 | `serve status [path]` | Show project, URL, proxy and service state. |
 | `serve ps [path]` | Show this project's containers. |
+| `serve dashboard` | Open the proxy-served dashboard at `https://localhost`. |
 | `serve logs [service...]` | Stream logs (`--follow`, `--tail`). |
 | `serve exec -- <cmd>` | Run a command in the PHP container. |
 | `serve shell` | Open `bash` in the PHP container. |
@@ -107,6 +116,7 @@ directory.
 ## Documentation
 
 - [Architecture](docs/architecture.md)
+- [Dashboard](docs/dashboard.md)
 - [Configuration](docs/configuration.md)
 - [Laravel support](docs/laravel.md)
 - [Composer and npm tooling](docs/tooling.md)
