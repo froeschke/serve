@@ -123,6 +123,8 @@ func openURL(url string) error {
 	}
 }
 
+func OpenURL(url string) error { return openURL(url) }
+
 func isCommand(name string) bool {
 	_, err := os.Stat("/usr/bin/" + name)
 	if err == nil {

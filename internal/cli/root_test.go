@@ -35,7 +35,7 @@ func TestHelpListsCoreCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"up", "workspace", "config", "destroy", "setup", "ps"} {
+	for _, command := range []string{"up", "workspace", "config", "destroy", "setup", "ps", "dashboard"} {
 		if !strings.Contains(out, command) {
 			t.Errorf("help output is missing %q", command)
 		}
@@ -88,5 +88,18 @@ func TestDestroyRequiresYes(t *testing.T) {
 	root := t.TempDir()
 	if _, _, err := runCLI(t, "destroy", root); err == nil || !strings.Contains(err.Error(), "--yes") {
 		t.Fatalf("expected a --yes error, got %v", err)
+	}
+}
+
+func TestDashboardHostMustBeLoopback(t *testing.T) {
+	for _, host := range []string{"localhost", "127.0.0.1", "::1"} {
+		if err := validateDashboardHost(host); err != nil {
+			t.Errorf("%s should be allowed: %v", host, err)
+		}
+	}
+	for _, host := range []string{"0.0.0.0", "192.168.1.2", "example.com", ""} {
+		if err := validateDashboardHost(host); err == nil {
+			t.Errorf("%s should be rejected", host)
+		}
 	}
 }

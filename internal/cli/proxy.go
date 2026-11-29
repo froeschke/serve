@@ -6,6 +6,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/froeschke/serve/internal/certs"
+	"github.com/froeschke/serve/internal/dashboard"
 	"github.com/froeschke/serve/internal/proxy"
 )
 
@@ -32,9 +33,10 @@ func newProxyCommand(opts *Options) *cobra.Command {
 					return err
 				}
 				if opts.JSON {
-					return ui.EmitJSON(map[string]bool{"running": true})
+					return ui.EmitJSON(map[string]any{"running": true, "dashboard": statusURL()})
 				}
 				ui.Success("Traefik is running on https://localhost")
+				ui.Info("dashboard %s", statusURL())
 				return nil
 			},
 		},
@@ -70,9 +72,10 @@ func newProxyCommand(opts *Options) *cobra.Command {
 					return err
 				}
 				if opts.JSON {
-					return ui.EmitJSON(map[string]bool{"running": true})
+					return ui.EmitJSON(map[string]any{"running": true, "dashboard": statusURL()})
 				}
 				ui.Success("Traefik restarted")
+				ui.Info("dashboard %s", statusURL())
 				return nil
 			},
 		},
@@ -98,12 +101,24 @@ func newProxyCommand(opts *Options) *cobra.Command {
 				}
 				ui.Printf("proxy    %s\n", state)
 				ui.Printf("https    https://localhost:%d\n", status.HTTPSPort)
+				ui.Printf("dashboard %s (%s)\n", dashboard.PublicURL, boolText(status.Dashboard.Running))
 				ui.Printf("cert     %s (trusted: %t)\n", status.Cert.Provider, status.Cert.Trusted)
 				return nil
 			},
 		},
 	)
 	return cmd
+}
+
+func statusURL() string {
+	return dashboard.PublicURL
+}
+
+func boolText(value bool) string {
+	if value {
+		return "running"
+	}
+	return "stopped"
 }
 
 func newCertsCommand(opts *Options) *cobra.Command {
