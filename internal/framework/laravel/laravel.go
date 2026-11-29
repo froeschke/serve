@@ -96,6 +96,7 @@ func (a *Adapter) Inspect(ctx context.Context, root string, files framework.Proj
 	}
 
 	req.Database = detectDatabase(files, req.LaravelVersion)
+	req.Database.Pgvector = composer.HasPackage(m, lock, "pgvector/pgvector")
 	req.Redis = detectRedis(files.Env)
 	req.Queue = detectQueue(files, m, lock, req.LaravelVersion)
 	var s3Diags []plan.Diagnostic

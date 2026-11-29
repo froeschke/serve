@@ -107,6 +107,7 @@ type Database struct {
 	Driver     string `yaml:"driver,omitempty"`
 	Version    string `yaml:"version,omitempty"`
 	Database   string `yaml:"database,omitempty"`
+	Pgvector   Toggle `yaml:"pgvector,omitempty"`
 	ExposePort bool   `yaml:"expose_port,omitempty"`
 	Port       int    `yaml:"port,omitempty"`
 }
@@ -156,6 +157,7 @@ func DefaultProject() Project {
 	return Project{
 		Version: 1,
 		Services: Services{
+			Database:  Database{Pgvector: Auto},
 			Redis:     Redis{Enabled: Auto},
 			Mailpit:   Mailpit{Enabled: Auto},
 			Floci:     Floci{Enabled: Auto},
@@ -233,7 +235,7 @@ var knownKeys = map[string]map[string]bool{
 	"php":                set("version", "extensions", "dockerfile"),
 	"node":               set("enabled", "version", "package_manager", "script", "directory", "dev_server", "port"),
 	"services":           set("database", "redis", "mailpit", "floci", "queue", "scheduler"),
-	"services.database":  set("driver", "version", "database", "expose_port", "port"),
+	"services.database":  set("driver", "version", "database", "pgvector", "expose_port", "port"),
 	"services.redis":     set("enabled"),
 	"services.mailpit":   set("enabled"),
 	"services.floci":     set("enabled", "bucket"),
@@ -396,6 +398,13 @@ func (c *Project) Validate(root string) error {
 	}
 	if c.Services.Database.Version != "" && !versionPattern.MatchString(c.Services.Database.Version) {
 		return fmt.Errorf("services.database.version %q must be numeric", c.Services.Database.Version)
+	}
+	if c.Services.Database.Pgvector == True {
+		switch NormalizeDatabaseDriver(c.Services.Database.Driver) {
+		case "", "postgres":
+		default:
+			return fmt.Errorf("services.database.pgvector requires the postgres driver")
+		}
 	}
 	if c.Services.Database.Port < 0 || c.Services.Database.Port > 65535 {
 		return fmt.Errorf("services.database.port is out of range")

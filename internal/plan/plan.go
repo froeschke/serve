@@ -95,6 +95,7 @@ type DatabasePlan struct {
 	Volume     string `json:"volume,omitempty" yaml:"volume,omitempty"`
 	SQLitePath string `json:"sqlitePath,omitempty" yaml:"sqlitePath,omitempty"`
 	Port       int    `json:"port,omitempty" yaml:"port,omitempty"`
+	Pgvector   bool   `json:"pgvector,omitempty" yaml:"pgvector,omitempty"`
 	ExposePort bool   `json:"exposePort,omitempty" yaml:"exposePort,omitempty"`
 	HostPort   int    `json:"hostPort,omitempty" yaml:"hostPort,omitempty"`
 	Remote     bool   `json:"remote,omitempty" yaml:"remote,omitempty"`

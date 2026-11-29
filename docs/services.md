@@ -12,6 +12,15 @@ The database is selected from `.env` (`DB_CONNECTION`, `DB_URL` or
 | `mysql` | pinned `mysql:<version>` | `DB_HOST=db`, generated user/password |
 | `mariadb` | pinned `mariadb:<version>` | `DB_HOST=db`, generated user/password |
 
+PostgreSQL can run with [pgvector](https://github.com/pgvector/pgvector) for
+vector columns and similarity search. Set `services.database.pgvector: true`,
+or leave it on `auto` and Serve enables it when `composer.json` or
+`composer.lock` requires `pgvector/pgvector`. The database then uses a pinned
+`pgvector/pgvector:0.8.7-pg<major>-trixie` image, and `serve up` creates the
+`vector` extension in the application database. Fresh volumes get the
+extension from the image's init hook; existing volumes are upgraded in place
+without losing data.
+
 Credentials are generated once per environment, stored with mode `0600`, and
 reused. Routine `up`, `restart` and `down` never rotate them or delete the
 volume. SQLite files are created only when absent.
