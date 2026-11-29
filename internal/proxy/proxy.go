@@ -12,6 +12,7 @@ import (
 	"github.com/froeschke/serve/internal/certs"
 	"github.com/froeschke/serve/internal/compose"
 	"github.com/froeschke/serve/internal/config"
+	"github.com/froeschke/serve/internal/dashboard"
 	"github.com/froeschke/serve/internal/docker"
 	"github.com/froeschke/serve/internal/plan"
 	"github.com/froeschke/serve/internal/state"
@@ -38,11 +39,12 @@ func (m *Manager) ComposeFile() string { return filepath.Join(m.Paths.ProxyDir()
 func (m *Manager) Files() []string { return []string{m.ComposeFile()} }
 
 type Status struct {
-	Running   bool         `json:"running"`
-	Healthy   bool         `json:"healthy"`
-	HTTPPort  int          `json:"httpPort"`
-	HTTPSPort int          `json:"httpsPort"`
-	Cert      certs.Result `json:"certificate"`
+	Running   bool                    `json:"running"`
+	Healthy   bool                    `json:"healthy"`
+	HTTPPort  int                     `json:"httpPort"`
+	HTTPSPort int                     `json:"httpsPort"`
+	Cert      certs.Result            `json:"certificate"`
+	Dashboard dashboard.ProcessStatus `json:"dashboard"`
 }
 
 func (m *Manager) Ensure(ctx context.Context) (certs.Result, error) {
@@ -65,6 +67,9 @@ func (m *Manager) Ensure(ctx context.Context) (certs.Result, error) {
 			return cert, err
 		}
 	}
+	if err := m.ensureDashboard(); err != nil {
+		return cert, err
+	}
 	return cert, nil
 }
 
@@ -76,7 +81,10 @@ func (m *Manager) Start(ctx context.Context) error {
 	if err := m.writeConfig(cert); err != nil {
 		return err
 	}
-	return m.start(ctx)
+	if err := m.start(ctx); err != nil {
+		return err
+	}
+	return m.ensureDashboard()
 }
 
 func (m *Manager) start(ctx context.Context) error {
@@ -113,21 +121,28 @@ func (m *Manager) Restart(ctx context.Context) error {
 	if err := m.Docker.Compose(ctx, m.Paths.ProxyDir(), ProjectName, m.Files(), "up", "-d", "--force-recreate", ServiceName); err != nil {
 		return fmt.Errorf("restart Traefik: %w", err)
 	}
-	return nil
+	return m.ensureDashboard()
 }
 
 func (m *Manager) Stop(ctx context.Context) error {
-	if _, err := os.Stat(m.ComposeFile()); err != nil {
-		return nil
+	var composeErr error
+	if _, err := os.Stat(m.ComposeFile()); err == nil {
+		if err := m.Docker.Compose(ctx, m.Paths.ProxyDir(), ProjectName, m.Files(), "down", "--remove-orphans"); err != nil {
+			composeErr = fmt.Errorf("stop Traefik: %w", err)
+		}
 	}
-	if err := m.Docker.Compose(ctx, m.Paths.ProxyDir(), ProjectName, m.Files(), "down", "--remove-orphans"); err != nil {
-		return fmt.Errorf("stop Traefik: %w", err)
+	pidFile, _ := m.dashboardFiles()
+	dashboardErr := dashboard.StopProcess(dashboard.DefaultPort, pidFile)
+	if composeErr != nil {
+		return composeErr
 	}
-	return nil
+	return dashboardErr
 }
 
 func (m *Manager) Status(ctx context.Context) (Status, error) {
 	st := Status{HTTPPort: m.Global.Proxy.HTTPPort, HTTPSPort: m.Global.Proxy.HTTPSPort}
+	pidFile, _ := m.dashboardFiles()
+	st.Dashboard = dashboard.Status(dashboard.DefaultPort, pidFile)
 	cert, err := certs.New(m.Paths, m.Global).Status(ctx)
 	if err == nil {
 		st.Cert = cert
@@ -143,6 +158,16 @@ func (m *Manager) Status(ctx context.Context) (Status, error) {
 	st.Running = state.Running
 	st.Healthy = state.Health == nil || state.Health.Status == "healthy"
 	return st, nil
+}
+
+func (m *Manager) dashboardFiles() (string, string) {
+	dir := filepath.Join(m.Paths.StateDir, "dashboard")
+	return filepath.Join(dir, "dashboard.pid"), filepath.Join(dir, "dashboard.log")
+}
+
+func (m *Manager) ensureDashboard() error {
+	pidFile, logFile := m.dashboardFiles()
+	return dashboard.EnsureProcess(dashboard.DefaultPort, pidFile, logFile)
 }
 
 func (m *Manager) running(ctx context.Context) (bool, error) {
@@ -175,6 +200,23 @@ func (m *Manager) writeConfig(cert certs.Result) error {
         keyFile: /etc/traefik/certs/localhost-key.pem
 `)
 	if err := state.WriteFileAtomic(filepath.Join(m.Paths.ProxyDir(), "dynamic", "tls.yaml"), []byte(tlsYAML), 0o600); err != nil {
+		return err
+	}
+	dashboardYAML := fmt.Sprintf(`http:
+  routers:
+    serve-dashboard:
+      rule: Host(%s)
+      entryPoints:
+        - websecure
+      service: serve-dashboard
+      tls: {}
+  services:
+    serve-dashboard:
+      loadBalancer:
+        servers:
+          - url: http://host.docker.internal:%d
+`, "`localhost`", dashboard.DefaultPort)
+	if err := state.WriteFileAtomic(filepath.Join(m.Paths.ProxyDir(), "dynamic", "dashboard.yaml"), []byte(dashboardYAML), 0o600); err != nil {
 		return err
 	}
 
@@ -217,6 +259,9 @@ func (m *Manager) writeConfig(cert certs.Result) error {
 					cert.KeyPath + ":/etc/traefik/certs/localhost-key.pem:ro",
 				},
 				Networks: map[string]*compose.NetworkAttach{NetworkName: {}},
+				ExtraHosts: []string{
+					"host.docker.internal:host-gateway",
+				},
 				Labels: map[string]string{
 					"dev.serve.managed": "true",
 					"dev.serve.role":    "proxy",

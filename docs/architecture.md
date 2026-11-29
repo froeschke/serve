@@ -46,6 +46,7 @@ project network.
   and Dockerfile generation.
 - `internal/compose` – deterministic Compose rendering and redaction.
 - `internal/docker` – Docker/Compose CLI adapter.
+- `internal/dashboard` – embedded read-only dashboard and JSON API.
 - `internal/certs` – mkcert/internal CA generation, status, trust and renewal.
 - `internal/proxy` – global Traefik stack, routes and status.
 - `internal/doctor` – read-only host checks.

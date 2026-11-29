@@ -14,3 +14,7 @@
 - Host Composer/npm/Yarn/Git configuration is mounted read-only for tooling,
   and `serve composer`/`serve npm` work in empty or non-Serve directories using
   pinned standalone images with the current directory mounted as `/app`.
+- `serve dashboard` serves a loopback-only, read-only project status page at
+  `https://localhost` with live container health, URLs, branches and
+  workspace clone state. The dashboard process is managed with the global proxy
+  lifecycle and refreshes every 15 seconds.

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/froeschke/serve/internal/dashboard"
 	"github.com/froeschke/serve/internal/docker"
 	"github.com/froeschke/serve/internal/plan"
 	"github.com/froeschke/serve/internal/proxy"
@@ -36,14 +37,15 @@ type ServiceStatus struct {
 }
 
 type UpResult struct {
-	ProjectID   string            `json:"projectId"`
-	Domain      string            `json:"domain"`
-	URLs        map[string]string `json:"urls"`
-	Services    []ServiceStatus   `json:"services"`
-	Diagnostics []plan.Diagnostic `json:"diagnostics,omitempty"`
-	Created     bool              `json:"created"`
-	Notes       []string          `json:"notes,omitempty"`
-	Certificate string            `json:"certificate,omitempty"`
+	ProjectID    string            `json:"projectId"`
+	Domain       string            `json:"domain"`
+	URLs         map[string]string `json:"urls"`
+	Services     []ServiceStatus   `json:"services"`
+	Diagnostics  []plan.Diagnostic `json:"diagnostics,omitempty"`
+	Created      bool              `json:"created"`
+	Notes        []string          `json:"notes,omitempty"`
+	Certificate  string            `json:"certificate,omitempty"`
+	DashboardURL string            `json:"dashboardUrl,omitempty"`
 }
 
 func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
@@ -138,14 +140,15 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 	}
 	statuses, _ := a.containerStatuses(ctx, c)
 	return &UpResult{
-		ProjectID:   c.Plan.ProjectID,
-		Domain:      c.Plan.Domain,
-		URLs:        c.Plan.URLs,
-		Services:    statuses,
-		Diagnostics: c.Plan.Diagnostics,
-		Created:     c.Created,
-		Notes:       c.Notes,
-		Certificate: cert.Provider,
+		ProjectID:    c.Plan.ProjectID,
+		Domain:       c.Plan.Domain,
+		URLs:         c.Plan.URLs,
+		Services:     statuses,
+		Diagnostics:  c.Plan.Diagnostics,
+		Created:      c.Created,
+		Notes:        c.Notes,
+		Certificate:  cert.Provider,
+		DashboardURL: dashboard.PublicURL,
 	}, nil
 }
 

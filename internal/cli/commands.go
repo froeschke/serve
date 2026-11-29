@@ -32,6 +32,9 @@ func newUpCommand(opts *Options) *cobra.Command {
 			}
 			ui.Success("%s is running", result.Domain)
 			printURLs(ui, result.URLs)
+			if result.DashboardURL != "" {
+				ui.Info("dashboard %s", result.DashboardURL)
+			}
 			printDiagnostics(ui, result.Diagnostics)
 			for _, note := range result.Notes {
 				ui.Warn("%s", note)
@@ -106,6 +109,9 @@ func newRestartCommand(opts *Options) *cobra.Command {
 			}
 			ui.Success("%s restarted", result.Domain)
 			printURLs(ui, result.URLs)
+			if result.DashboardURL != "" {
+				ui.Info("dashboard %s", result.DashboardURL)
+			}
 			printDiagnostics(ui, result.Diagnostics)
 			return nil
 		},
@@ -150,6 +156,7 @@ func printStatus(ui *UI, report *app.StatusReport) {
 	} else {
 		ui.Printf("  proxy    stopped\n")
 	}
+	ui.Printf("  dashboard %s\n", boolText(report.Proxy.Dashboard.Running))
 	if report.DockerError != "" {
 		ui.Printf("  docker   %s\n", report.DockerError)
 		return
