@@ -1,0 +1,304 @@
+# Serve
+
+Serve runs Laravel applications in local Docker Compose stacks with a shared
+Traefik proxy, trusted HTTPS on `*.localhost`, a managed database, Redis,
+queue workers, the scheduler, Vite and Mailpit. Every workspace is a native Git
+worktree with its own isolated stack.
+
+Serve is a single Go binary. It never edits `/etc/hosts`, never configures DNS,
+never runs migrations or seeders, and never deletes project data on `serve down`.
+
+## Requirements
+
+- macOS or Linux (Windows is supported for path resolution but not tested yet)
+- Docker Engine or Docker Desktop with Compose V2
+- Go 1.27+ to build from source
+- Optional: [mkcert](https://github.com/FiloSottile/mkcert). Without it, Serve
+  uses its own local CA.
+
+## Install
+
+```sh
+go build -o bin/serve ./cmd/serve
+# or
+go install github.com/froeschke/serve/cmd/serve@latest
+```
+
+## Quick start
+
+```sh
+cd path/to/laravel-app
+serve up
+```
+
+The first run:
+
+1. Detects Laravel, PHP constraints, database, Redis, queues and Vite.
+2. Generates a PHP image, Nginx config and a Compose file under Serve's data
+   directory. Nothing is written into the project except `.env` (copied from
+   `.env.example` when missing) and `public/storage` (Laravel's storage link).
+3. Builds the PHP image and runs `composer install` when `vendor/autoload.php`
+   is missing.
+4. Starts the stack behind the shared HTTPS proxy.
+
+Open `https://<project>.localhost`. Run `serve down` to stop everything; named
+volumes and project files are preserved.
+
+## Composer and npm outside a project
+
+`serve composer` and `serve npm` also work in an empty or non-Laravel directory.
+The current directory is mounted as `/app`:
+
+```sh
+mkdir my-app && cd my-app
+serve composer create-project laravel/laravel .
+
+mkdir frontend && cd frontend
+serve npm create vite@latest . -- --template react
+```
+
+Inside a resolvable project, the same commands use the project's PHP or Node
+image so custom extensions and the project's Node version are preserved. They
+run as one-shot containers, so they also work while the full stack is stopped.
+
+Host Composer configuration (`COMPOSER_HOME` or `~/.config/composer` /
+`~/.composer`) and npm/Yarn files (`~/.npmrc`, `~/.yarnrc`, `~/.yarnrc.yml`)
+are mounted read-only. Composer authentication tokens, private registry
+credentials and Git user configuration therefore work inside the container
+without copying secrets into Serve's state. `COMPOSER_AUTH` is forwarded when
+set in the host environment.
+
+SSH agent/private-key forwarding is intentionally not automatic; use HTTPS
+tokens in Composer/npm configuration for private repositories.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `serve setup [--trust]` | Check Docker, ports, certificates and storage. |
+| `serve up [path]` | Start or update the environment. Safe to re-run. |
+| `serve down [path]` | Stop containers, keep all data. |
+| `serve restart [path]` | Stop and start again. |
+| `serve status [path]` | Show project, URL, proxy and service state. |
+| `serve ps [path]` | Show this project's containers. |
+| `serve logs [service...]` | Stream logs (`--follow`, `--tail`). |
+| `serve exec -- <cmd>` | Run a command in the PHP container. |
+| `serve shell` | Open `bash` in the PHP container. |
+| `serve artisan <args...>` | Run `php artisan`. |
+| `serve composer <args...>` | Run Composer in the project image or standalone from the current directory. |
+| `serve npm <args...>` | Run npm in the project Node image or standalone from the current directory. |
+| `serve db connect` | Open a database client. |
+| `serve open [path]` | Open the application URL. |
+| `serve plan [path]` | Print the resolved runtime plan without side effects. |
+| `serve config show\|explain\|validate\|compose` | Inspect the effective configuration. |
+| `serve doctor` | Check Docker, ports, certificates and storage. |
+| `serve proxy start\|stop\|restart\|status` | Manage the shared Traefik proxy. |
+| `serve certs status\|renew\|trust` | Manage the local certificate and CA trust. |
+| `serve workspace create\|list\|status\|path` | Create and inspect Git worktree workspaces. |
+| `serve workspace up\|down\|exec\|resume\|refresh` | Operate one workspace. |
+| `serve workspace remove <name>` | Stop and unregister a workspace (preserves worktree/data by default). |
+| `serve snapshot create\|list\|restore\|delete` | Save and restore database dumps. |
+| `serve destroy [--volumes] --yes` | DESTRUCTIVE: stop and unregister an environment. |
+
+Global flags: `--json` keeps stdout machine-readable, `--quiet` suppresses
+progress output, and `--project <path>` targets a project instead of the current
+directory.
+
+## Documentation
+
+- [Architecture](docs/architecture.md)
+- [Configuration](docs/configuration.md)
+- [Laravel support](docs/laravel.md)
+- [Composer and npm tooling](docs/tooling.md)
+- [Networking and HTTPS](docs/networking.md)
+- [Workspaces](docs/workspaces.md)
+- [Services](docs/services.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+## How routing works
+
+- The application is served at `https://<slug>.localhost`.
+- Mailpit is at `https://<slug>-mail.localhost`.
+- Vite HMR is at `https://<slug>-vite.localhost` (WebSocket over TLS).
+- The S3 emulator (Floci) is at `https://<slug>-s3.localhost`.
+- Only single-label `*.localhost` domains are accepted. Serve never modifies
+  host DNS or `/etc/hosts`; `*.localhost` resolves to loopback by convention.
+- One global Traefik container owns ports 80 and 443 and joins the shared
+  `serve-proxy` network. Project databases, Redis, SMTP and S3 are internal to
+  each project network and are never published to the host unless
+  `services.database.expose_port` is enabled.
+
+## Certificates
+
+Serve prefers `mkcert` when it is installed. Otherwise it creates a local CA and
+a `*.localhost` leaf certificate under Serve's data directory. Run
+`serve certs trust` once to install the CA in the host trust store (this may
+prompt for your password). The CA private key is never mounted into containers.
+
+## Workspaces
+
+Workspaces are real Git worktrees:
+
+```sh
+serve workspace create billing
+serve workspace status billing
+serve workspace path billing
+```
+
+`create` makes branch `serve/billing`, clones the primary's local data once,
+runs `workspace.post_clone`, and starts the stack. Use `--no-start` to register
+only, `--empty` to skip cloning, or `--branch`/`--path`/`--source` to override
+defaults. Each workspace gets its own Compose project, domain and data volumes.
+Cloning is one-time; the workspace becomes independent afterwards.
+
+`serve workspace remove` preserves the worktree and volumes by default. Use
+`--delete-worktree` to delete the checkout (dirty checkouts require `--force`),
+and `--purge --yes` to delete data volumes. See `docs/workspaces.md` for the full
+lifecycle and recovery rules.
+
+## Configuration
+
+`serve.yaml` is optional. Unknown keys are rejected with suggestions.
+
+```yaml
+version: 1
+
+# Optional overrides
+name: shop                       # used for the default domain
+domain: shop.localhost           # must be a single label under .localhost
+framework: laravel
+
+php:
+  version: "8.3"                 # otherwise resolved from Composer
+  extensions: [imagick]          # merged with detected ext-* requirements
+  dockerfile: docker/php/Dockerfile  # opt out of the generated image
+
+node:
+  enabled: auto                  # auto|true|false
+  version: "22"
+  package_manager: npm           # npm|pnpm|yarn
+  script: dev
+
+services:
+  database:
+    driver: postgres             # sqlite|postgres|mysql|mariadb|none
+    version: "17"
+    database: shop
+    expose_port: false
+    port: 5432
+  redis:
+    enabled: auto
+  mailpit:
+    enabled: auto
+  floci:
+    enabled: auto                # S3 emulator
+    bucket: shop-local
+  queue:
+    enabled: auto
+    workers: 1
+    command: php artisan queue:work --sleep=1 --tries=1
+  scheduler:
+    enabled: auto
+
+routing:
+  https: auto                    # v1 always uses HTTPS
+  additional_domains: []
+
+workspace:
+  clone_data: auto
+  clone_uploads: auto
+  clone_s3: false
+  post_clone:
+    - php artisan migrate --force
+  path: ~/Sites                  # base directory for new worktrees
+
+env:
+  MY_FEATURE_FLAG: "true"
+
+compose:
+  files:
+    - docker-compose.serve.yaml
+```
+
+Global settings live in `~/Library/Application Support/serve/config.yaml`
+(macOS) or `~/.config/serve/config.yaml` (Linux):
+
+```yaml
+version: 1
+proxy:
+  image: traefik:v3.8.0
+  http_port: 80
+  https_port: 443
+certs:
+  provider: auto                 # auto|mkcert|internal
+workspace:
+  root: ~/Sites
+```
+
+`SERVE_CONFIG_DIR`, `SERVE_DATA_DIR` and `SERVE_STATE_DIR` relocate Serve's
+storage, which is useful for tests.
+
+## Data and safety
+
+- Generated files live under Serve's data directory, keyed by a stable project
+  ID derived from the canonical path.
+- Generated Compose files and secret files are written with mode `0600`.
+- `serve down` never passes `--volumes`; data survives.
+- `serve plan --json` redacts passwords and credentials in URLs.
+- Remote databases are never silently redirected. Set
+  `services.database.driver` explicitly or pass `--allow-remote`.
+- Unsupported PHP extensions fail planning with an actionable error instead of
+  producing an image that cannot build.
+
+## Snapshots
+
+```sh
+serve snapshot create before-upgrade
+serve snapshot list
+serve snapshot restore before-upgrade
+```
+
+Snapshots are gzipped database dumps stored under Serve's snapshot directory.
+SQLite projects snapshot the database file.
+
+## Limitations
+
+- **Presigned S3 URLs.** Floci is reached through Traefik at
+  `https://<slug>-s3.localhost`, but presigned URLs are generated with the
+  endpoint the application sees (`http://floci:4566`). Browsers cannot resolve
+  the internal hostname, so direct browser uploads to presigned URLs fail.
+  Use server-side uploads, or point `AWS_URL` at a host that resolves to the
+  emulator.
+- **Internal CA trust.** When `mkcert` is not installed, Serve creates its own
+  CA. Browsers and tools trust it only after `serve certs trust`, which may
+  prompt for an administrator password. The CA private key stays in Serve's
+  data directory and is never mounted into containers.
+- **Single-label domains only.** `*.localhost` is trusted without host changes,
+  so domains such as `shop.localhost` work but `nested.shop.localhost` is
+  rejected.
+- **PHP extensions.** Extensions without a known install recipe fail planning
+  with an actionable error rather than producing a broken image. Add them with
+  a custom `php.dockerfile` when you need something exotic.
+- **Migrations and seeders are never run.** Serve creates the database and
+  application scaffolding only. Run `serve exec -- php artisan migrate` or add
+  a command to `workspace.post_clone` yourself.
+
+## Development
+
+```sh
+go test ./...
+go vet ./...
+go build ./cmd/serve
+```
+
+The packages are intentionally small:
+
+- `internal/project`, `internal/git`, `internal/state` — identity and storage
+- `internal/composer`, `internal/env`, `internal/node` — project inspection
+- `internal/framework/laravel` — Laravel adapter
+- `internal/services` — pinned versions and the service planner
+- `internal/compose` — deterministic Compose rendering
+- `internal/docker` — Docker/Compose CLI adapter
+- `internal/certs`, `internal/proxy` — shared HTTPS infrastructure
+- `internal/app` — lifecycle orchestration
+- `internal/cli` — Cobra commands and JSON/text output

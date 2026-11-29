@@ -1,0 +1,83 @@
+# Laravel support
+
+## Detection
+
+Serve recognizes Laravel when the project has `artisan` and `composer.json`
+requires `laravel/framework` (or an equivalent Laravel foundation package).
+Set `framework: laravel` in `serve.yaml` for unusual layouts. A requested
+framework that does not match the directory fails with an actionable error.
+
+## PHP version
+
+Serve reads:
+
+- `require.php` and `require-dev.php`;
+- `config.platform.php`;
+- PHP constraints from `composer.lock` where present;
+- `php.version` in `serve.yaml` and the global config.
+
+It selects the lowest supported PHP minor that satisfies every constraint. An
+explicit version must also satisfy Composer. Supported minor/image pairs live in
+one table in `internal/services/versions.go`; adding a version there is the only
+required change for a new PHP minor.
+
+## PHP extensions
+
+`ext-*` requirements from the manifest and lock are normalized and combined
+with Laravel defaults and `php.extensions`. Each extension maps to a known
+strategy: built into the base image, `docker-php-ext-install`, PECL, or a
+required OS package. Unknown extensions fail before an image is built:
+
+```
+extension "foo" has no known install recipe
+fix: set php.dockerfile in serve.yaml to provide a custom image
+```
+
+The generated Dockerfile is deterministic and uses pinned PECL/Composer
+versions. A custom `php.dockerfile` replaces the generated image entirely.
+
+## First start
+
+- If `.env` is missing and `.env.example` exists, it is copied once. An existing
+  `.env` is never overwritten.
+- A missing `APP_KEY` is generated into Serve's secret store and injected at
+  runtime. Serve does not rewrite `.env` to add it.
+- `composer install` runs only when `vendor/autoload.php` is absent.
+- SQLite files and the `public/storage` link are created when missing.
+- Migrations and seeders are never run automatically.
+
+## Queues and scheduler
+
+A queue worker starts only when the effective queue connection is asynchronous
+(`database`, `redis`, or another non-`sync` driver). `QUEUE_CONNECTION=sync`
+starts no worker. The scheduler defaults to one `php artisan schedule:work`
+service.
+
+Workspace stacks can disable both with:
+
+```yaml
+workspace:
+  background_processes: false
+```
+
+## Vite and HMR
+
+If `package.json` has a `dev` script and `vite` is detected, Serve starts a
+Node container and injects a generated wrapper. The wrapper loads the project's
+Vite config, overrides only the HMR/bind settings needed for containers, and
+serves HMR over WSS at `https://<slug>-vite.localhost`. It writes the managed
+Laravel `public/hot` file while running and removes it when stopped.
+
+Custom Vite configs are honored. If a config cannot be wrapped, Serve prints a
+diagnostic and leaves the user's config untouched; asset builds remain the
+fallback.
+
+## Useful commands
+
+```bash
+serve artisan about
+serve artisan migrate          # explicit; never automatic
+serve composer install
+serve npm run build
+serve db connect
+```
