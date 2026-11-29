@@ -19,22 +19,30 @@ Serve reads:
 It selects the lowest supported PHP minor that satisfies every constraint. An
 explicit version must also satisfy Composer. Supported minor/image pairs live in
 one table in `internal/services/versions.go`; adding a version there is the only
-required change for a new PHP minor.
+required change for a new PHP minor. Images are
+`serversideup/php:<minor>-fpm-trixie-<release>`, pinned to a ServerSideUp
+release. Serve uses the FPM variant and keeps Nginx in its own container.
+
+The generated image remaps `www-data` to the host UID/GID at build time, so
+bind-mounted project files stay writable without `sudo`. Composer and
+`install-php-extensions` come from the base image; Serve adds `git` and lets
+`install-php-extensions` resolve each extension's system packages.
 
 ## PHP extensions
 
 `ext-*` requirements from the manifest and lock are normalized and combined
-with Laravel defaults and `php.extensions`. Each extension maps to a known
-strategy: built into the base image, `docker-php-ext-install`, PECL, or a
-required OS package. Unknown extensions fail before an image is built:
+with Laravel defaults and `php.extensions`. Serve validates each extension
+against a known table and fails before building when an extension has no
+install recipe:
 
 ```
-extension "foo" has no known install recipe
-fix: set php.dockerfile in serve.yaml to provide a custom image
+unsupported PHP extension(s): foo
+fix: remove them from php.extensions or provide a custom php.dockerfile
 ```
 
-The generated Dockerfile is deterministic and uses pinned PECL/Composer
-versions. A custom `php.dockerfile` replaces the generated image entirely.
+Extensions that are not built into the base image are installed with
+`install-php-extensions`, which resolves their system dependencies. A custom
+`php.dockerfile` replaces the generated image entirely.
 
 ## First start
 

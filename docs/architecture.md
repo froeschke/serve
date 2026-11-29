@@ -84,8 +84,10 @@ diagnostics. `serve plan --json` prints a redacted plan; `serve up` stores a
 timestamped plan snapshot under `Serve/snapshots/<project-id>/`.
 
 Images are pinned in `internal/services/versions.go`; `latest` is never used.
-Compose output is generated from typed plans rather than string templates, so
-repeated runs produce the same service structure.
+Project PHP images derive from `serversideup/php` and remap `www-data` to the
+host UID/GID during the build. Compose output is generated from typed plans
+rather than string templates, so repeated runs produce the same service
+structure.
 
 ## Extension points
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Project PHP images now derive from pinned `serversideup/php` FPM releases.
+  Extensions are installed with `install-php-extensions`, Composer comes from
+  the base image, and `www-data` is remapped to the host UID/GID at build time
+  so bind-mounted files stay writable. The PHP container now runs as that
+  unprivileged user instead of root.
 - Initial Serve implementation: Docker Compose lifecycle, shared Traefik HTTPS
   proxy, internal/mkcert certificates, Laravel detection, pinned PHP images,
   Composer/PHP extension resolution, SQLite/PostgreSQL/MySQL/MariaDB, Redis,

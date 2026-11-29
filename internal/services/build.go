@@ -56,6 +56,7 @@ func buildServices(opts Options, p *plan.RuntimePlan) []plan.ServicePlan {
 		Build:        true,
 		BuildContext: p.PHP.BuildContext,
 		Dockerfile:   p.PHP.Dockerfile,
+		User:         user,
 		WorkingDir:   "/app",
 		Environment:  appEnv(),
 		Volumes:      appVolumes,

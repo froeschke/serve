@@ -15,6 +15,11 @@ const (
 	ComposerImage  = "composer:2.11.3"
 	RedisImage     = "redis:7.4.12"
 	SQLiteCheckImg = "alpine:3.23"
+
+	// ServerSideUpPHPTag pins the serversideup/php release used for every
+	// generated project image. The images add a non-root user, Composer,
+	// install-php-extensions and health checks on top of the official PHP build.
+	ServerSideUpPHPTag = "v5.2.2"
 )
 
 type PHPRelease struct {
@@ -23,10 +28,10 @@ type PHPRelease struct {
 }
 
 var PHPReleases = []PHPRelease{
-	{Minor: "8.2", Image: "php:8.2-fpm-trixie"},
-	{Minor: "8.3", Image: "php:8.3-fpm-trixie"},
-	{Minor: "8.4", Image: "php:8.4-fpm-trixie"},
-	{Minor: "8.5", Image: "php:8.5-fpm-trixie"},
+	{Minor: "8.2", Image: "serversideup/php:8.2-fpm-trixie-" + ServerSideUpPHPTag},
+	{Minor: "8.3", Image: "serversideup/php:8.3-fpm-trixie-" + ServerSideUpPHPTag},
+	{Minor: "8.4", Image: "serversideup/php:8.4-fpm-trixie-" + ServerSideUpPHPTag},
+	{Minor: "8.5", Image: "serversideup/php:8.5-fpm-trixie-" + ServerSideUpPHPTag},
 }
 
 func SupportedPHPMinors() []string {
@@ -131,10 +136,11 @@ func DatabasePort(driver string) int {
 type Strategy string
 
 const (
-	StrategyBuiltin     Strategy = "builtin"
-	StrategyInstall     Strategy = "docker-php-ext-install"
-	StrategyPECL        Strategy = "pecl"
-	StrategyUnsupported Strategy = "unsupported"
+	StrategyBuiltin           Strategy = "builtin"
+	StrategyInstall           Strategy = "docker-php-ext-install"
+	StrategyPECL              Strategy = "pecl"
+	StrategyInstallExtensions Strategy = "install-php-extensions"
+	StrategyUnsupported       Strategy = "unsupported"
 )
 
 type ExtensionSpec struct {
@@ -266,7 +272,11 @@ func ResolveExtensions(detected, defaults, overrides []string) ([]string, map[st
 			unsupported = append(unsupported, name)
 			continue
 		}
-		strategies[name] = string(spec.Strategy)
+		if spec.Strategy == StrategyBuiltin {
+			strategies[name] = string(StrategyBuiltin)
+			continue
+		}
+		strategies[name] = string(StrategyInstallExtensions)
 	}
 	if len(unsupported) > 0 {
 		return nil, strategies, fmt.Errorf("unsupported PHP extension(s): %s; remove them from php.extensions or provide a custom php.dockerfile",
@@ -299,77 +309,55 @@ func ExtensionsForDatabase(driver string) []string {
 }
 
 type DockerfileOptions struct {
-	BaseImage   string
-	Extensions  []string
-	Strategies  map[string]string
-	ComposerImg string
+	BaseImage  string
+	Extensions []string
+	UID        int
+	GID        int
 }
 
 func GenerateDockerfile(opts DockerfileOptions) (string, error) {
-	var apt []string
-	aptSet := map[string]bool{
-		"git": true, "unzip": true, "ca-certificates": true, "curl": true,
-	}
-	var configure, install, pecl []string
+	var extensions []string
 	for _, ext := range opts.Extensions {
 		spec, ok := extensionSpecs[ext]
 		if !ok || spec.Strategy == StrategyUnsupported {
 			return "", fmt.Errorf("unsupported PHP extension %q", ext)
 		}
-		for _, pkg := range spec.Apt {
-			aptSet[pkg] = true
+		if spec.Strategy == StrategyBuiltin {
+			continue
 		}
-		switch spec.Strategy {
-		case StrategyInstall:
-			if len(spec.Configure) > 0 {
-				configure = append(configure, ext+" "+strings.Join(spec.Configure, " "))
-			}
-			install = append(install, ext)
-		case StrategyPECL:
-			pecl = append(pecl, spec.PECL)
-		}
+		extensions = append(extensions, ext)
 	}
-	for pkg := range aptSet {
-		apt = append(apt, pkg)
-	}
-	sort.Strings(apt)
-	sort.Strings(configure)
-	sort.Strings(install)
+	sort.Strings(extensions)
 
-	sort.SliceStable(pecl, func(i, j int) bool {
-		if pecl[i] == "igbinary" {
-			return true
-		}
-		if pecl[j] == "igbinary" {
-			return false
-		}
-		return pecl[i] < pecl[j]
-	})
+	remapUser := opts.UID > 0
 
 	var b strings.Builder
 	b.WriteString("# syntax=docker/dockerfile:1\n")
-	fmt.Fprintf(&b, "FROM %s AS composer\n", opts.ComposerImg)
 	fmt.Fprintf(&b, "FROM %s\n\n", opts.BaseImage)
-	b.WriteString("ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_HOME=/tmp/composer\n")
-	b.WriteString("RUN apt-get update && apt-get install -y --no-install-recommends \\\n    ")
-	b.WriteString(strings.Join(apt, " "))
-	b.WriteString(" \\\n    $PHPIZE_DEPS \\\n && rm -rf /var/lib/apt/lists/*\n\n")
-	b.WriteString("COPY --from=composer /usr/bin/composer /usr/local/bin/composer\n\n")
-	for _, line := range configure {
-		fmt.Fprintf(&b, "RUN docker-php-ext-configure %s\n", line)
-	}
-	if len(install) > 0 {
-		fmt.Fprintf(&b, "RUN docker-php-ext-install -j\"$(nproc)\" %s\n", strings.Join(install, " "))
-	}
-	for _, ext := range pecl {
-		if ext == "memcached" {
-			fmt.Fprintf(&b, "RUN printf '\\n\\n' | pecl install memcached && docker-php-ext-enable memcached\n")
-			continue
+	b.WriteString("# ServerSideUp images run as www-data. Installing packages, extensions\n")
+	b.WriteString("# and matching the host user ID all require root.\n")
+	b.WriteString("USER root\n\n")
+	b.WriteString("RUN apt-get update \\\n")
+	b.WriteString(" && apt-get install -y --no-install-recommends git \\\n")
+	b.WriteString(" && rm -rf /var/lib/apt/lists/*\n")
+	if len(extensions) > 0 {
+		b.WriteString("\nRUN install-php-extensions")
+		for _, ext := range extensions {
+			fmt.Fprintf(&b, " \\\n    %s", ext)
 		}
-		fmt.Fprintf(&b, "RUN pecl install %s && docker-php-ext-enable %s\n", ext, ext)
+		if remapUser {
+			fmt.Fprintf(&b, " \\\n && docker-php-serversideup-set-id www-data %d:%d", opts.UID, opts.GID)
+			fmt.Fprintf(&b, " \\\n && docker-php-serversideup-set-file-permissions --owner %d:%d", opts.UID, opts.GID)
+		}
+		b.WriteString("\n")
+	} else if remapUser {
+		fmt.Fprintf(&b, "RUN docker-php-serversideup-set-id www-data %d:%d \\\n", opts.UID, opts.GID)
+		fmt.Fprintf(&b, " && docker-php-serversideup-set-file-permissions --owner %d:%d\n", opts.UID, opts.GID)
 	}
-	b.WriteString("\nCOPY php.ini /usr/local/etc/php/conf.d/zz-serve.ini\n")
-	b.WriteString("COPY www.conf /usr/local/etc/php-fpm.d/zz-serve.conf\n")
+	b.WriteString("\nUSER www-data\n")
+	b.WriteString("ENV COMPOSER_ALLOW_SUPERUSER=1 COMPOSER_HOME=/tmp/composer\n\n")
+	b.WriteString("COPY --chmod=0644 php.ini /usr/local/etc/php/conf.d/zz-serve.ini\n")
+	b.WriteString("COPY --chmod=0644 www.conf /usr/local/etc/php-fpm.d/zz-serve.conf\n")
 	b.WriteString("\nWORKDIR /app\n")
 	return b.String(), nil
 }
