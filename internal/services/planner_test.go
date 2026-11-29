@@ -1,0 +1,223 @@
+package services_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/froeschke/serve/internal/compose"
+	"github.com/froeschke/serve/internal/config"
+	"github.com/froeschke/serve/internal/framework"
+	"github.com/froeschke/serve/internal/services"
+	"github.com/froeschke/serve/internal/state"
+)
+
+func testOptions(t *testing.T) services.Options {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "artisan"), []byte("#!/usr/bin/env php\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paths := state.Paths{
+		ConfigDir: filepath.Join(root, ".serve", "config"),
+		DataDir:   filepath.Join(root, ".serve", "data"),
+		StateDir:  filepath.Join(root, ".serve", "state"),
+	}
+	secrets, err := state.LoadSecrets(paths, "serve-shop-abc123")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg := config.DefaultProject()
+	cfg.PHP.Version = "8.3"
+	return services.Options{
+		Root:        root,
+		ProjectID:   "serve-shop-abc123",
+		Slug:        "shop",
+		Domain:      "shop.localhost",
+		Primary:     true,
+		Config:      cfg,
+		Paths:       paths,
+		Secrets:     secrets,
+		UID:         501,
+		GID:         20,
+		BaseEnv:     map[string]string{"APP_KEY": "base64:test", "APP_ENV": "local"},
+		AllowRemote: false,
+		Requirements: framework.Requirements{
+			Framework:      "laravel",
+			LaravelVersion: "12",
+			Database: framework.DatabaseRequirement{
+				Driver:   "postgres",
+				Database: "shop",
+				Host:     "db",
+				Explicit: true,
+			},
+			Redis:         framework.RedisRequirement{Used: true, Reasons: []string{"QUEUE_CONNECTION=redis"}},
+			Queue:         framework.QueueRequirement{Connection: "redis", Async: true},
+			Scheduler:     true,
+			PHPExtensions: []string{"ext-redis"},
+		},
+	}
+}
+
+func TestBuildPlanManagedPostgres(t *testing.T) {
+	opts := testOptions(t)
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.PHP.Version != "8.3" {
+		t.Fatalf("php version = %s", p.PHP.Version)
+	}
+	if p.Database.Driver != "postgres" || p.Database.Image == "" {
+		t.Fatalf("database = %+v", p.Database)
+	}
+	if p.Database.Password == "" {
+		t.Fatal("managed database must have a generated password")
+	}
+	for _, id := range []string{"php", "web", "db", "redis", "mailpit", "scheduler"} {
+		if !p.HasService(id) {
+			t.Errorf("missing service %s", id)
+		}
+	}
+	if got := p.Environment["DB_HOST"]; got != "db" {
+		t.Errorf("DB_HOST = %q", got)
+	}
+	if got := p.Environment["APP_URL"]; got != "https://shop.localhost" {
+		t.Errorf("APP_URL = %q", got)
+	}
+	if got := p.Environment["MAIL_HOST"]; got != "mailpit" {
+		t.Errorf("MAIL_HOST = %q", got)
+	}
+	if got := p.Environment["REDIS_HOST"]; got != "redis" {
+		t.Errorf("REDIS_HOST = %q", got)
+	}
+	for _, ext := range []string{"pdo_pgsql", "pgsql", "redis"} {
+		found := false
+		for _, have := range p.PHP.Extensions {
+			if have == ext {
+				found = true
+			}
+		}
+		if !found {
+			t.Errorf("missing PHP extension %s in %v", ext, p.PHP.Extensions)
+		}
+	}
+}
+
+func TestBuildPlanSQLiteAndQueue(t *testing.T) {
+	opts := testOptions(t)
+	opts.Requirements.Database = framework.DatabaseRequirement{Driver: "sqlite", Database: "database/database.sqlite"}
+	opts.Requirements.Redis = framework.RedisRequirement{}
+	opts.Requirements.Queue = framework.QueueRequirement{Connection: "database", Async: true}
+	opts.Config.Services.Redis.Enabled = config.False
+	opts.Config.Services.Mailpit.Enabled = config.False
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Database.Driver != "sqlite" {
+		t.Fatalf("database = %+v", p.Database)
+	}
+	if p.HasService("db") {
+		t.Fatal("SQLite should not plan a database container")
+	}
+	if !p.Queue.Enabled {
+		t.Fatal("queue should be enabled")
+	}
+	if !p.HasService("queue") {
+		t.Fatal("missing queue worker")
+	}
+	if p.Environment["DB_DATABASE"] != "/app/database/database.sqlite" {
+		t.Fatalf("DB_DATABASE = %q", p.Environment["DB_DATABASE"])
+	}
+}
+
+func TestRenderedComposeIsValidYAML(t *testing.T) {
+	opts := testOptions(t)
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := compose.RenderProject(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{"php:", "web:", "db:", "serve-proxy", "Host(`shop.localhost`)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("rendered compose is missing %q", want)
+		}
+	}
+	redacted, err := compose.Redact(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(redacted), p.Database.Password) {
+		t.Fatal("redacted compose leaked the database password")
+	}
+}
+
+func TestGenerateDockerfile(t *testing.T) {
+	image, err := services.PHPImage("8.3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := services.GenerateDockerfile(services.DockerfileOptions{
+		BaseImage:   image,
+		Extensions:  []string{"bcmath", "pdo_pgsql", "redis", "memcached"},
+		ComposerImg: services.ComposerImage,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"docker-php-ext-install", "pecl install redis", "pecl install memcached", "COPY --from=composer"} {
+		if !strings.Contains(data, want) {
+			t.Errorf("Dockerfile missing %q:\n%s", want, data)
+		}
+	}
+}
+
+func TestBuildPlanRejectsRemoteDatabase(t *testing.T) {
+	opts := testOptions(t)
+	opts.Config.Services.Database.Driver = ""
+	opts.Requirements.Database = framework.DatabaseRequirement{Driver: "mysql", Host: "db.example.com", Remote: true}
+	if _, err := services.BuildPlan(opts); err == nil {
+		t.Fatal("expected remote database protection error")
+	}
+	opts.AllowRemote = true
+	if _, err := services.BuildPlan(opts); err != nil {
+		t.Fatalf("allow-remote should permit the database: %v", err)
+	}
+}
+
+func TestWorkspacePlanIsolatesEnvAndCanDisableBackgroundProcesses(t *testing.T) {
+	opts := testOptions(t)
+	opts.Primary = false
+	opts.WorkspaceID = "payments"
+	opts.Slug = "shop-payments"
+	opts.Domain = "shop-payments.localhost"
+	opts.Config.Workspace.BackgroundProcesses = config.False
+	opts.BaseEnv["APP_URL"] = "https://shop.localhost"
+	opts.BaseEnv["DB_DATABASE"] = "shop"
+	opts.BaseEnv["SESSION_COOKIE"] = "primary_session"
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Queue.Enabled {
+		t.Fatal("queue should be disabled by workspace.background_processes")
+	}
+	if p.Scheduler.Enabled {
+		t.Fatal("scheduler should be disabled by workspace.background_processes")
+	}
+	if got := p.Environment["APP_URL"]; got != "https://shop-payments.localhost" {
+		t.Errorf("APP_URL = %q", got)
+	}
+	if got := p.Environment["SESSION_COOKIE"]; got != "serve_shop_payments_session" {
+		t.Errorf("SESSION_COOKIE = %q", got)
+	}
+	if got := p.Environment["DB_DATABASE"]; got == "shop" {
+		t.Error("workspace database name inherited the primary database")
+	}
+}
