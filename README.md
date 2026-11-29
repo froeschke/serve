@@ -3,8 +3,8 @@
 Serve runs Laravel applications in local Docker Compose stacks with a shared
 Traefik proxy, trusted HTTPS on `*.localhost`, a managed database, Redis,
 queue workers, the scheduler, Vite, standalone Node frontends (Nuxt, Next,
-SvelteKit and similar) and Mailpit. Every workspace is a native Git worktree
-with its own isolated stack.
+SvelteKit and similar), Mailpit and optional Cloudflare quick tunnels. Every
+workspace is a native Git worktree with its own isolated stack.
 
 Serve is a single Go binary. It never edits `/etc/hosts`, never configures DNS,
 never runs migrations or seeders, and never deletes project data on `serve down`.
@@ -111,12 +111,37 @@ env:
   NUXT_PUBLIC_API_BASE: https://shop.localhost
 ```
 
+## Cloudflare quick tunnels
+
+Start a temporary public `*.trycloudflare.com` URL without a Cloudflare account
+or DNS configuration:
+
+```sh
+serve up
+serve tunnel            # tunnels the primary application service (web)
+serve tunnel mailpit    # or pick a service on the project network
+serve tunnel stop       # stop just the tunnel, keep the stack running
+```
+
+Serve starts a pinned `cloudflare/cloudflared` container and prints the assigned
+public URL. The hostname is random, changes whenever the tunnel container is
+recreated, and Cloudflare does not guarantee uptime for quick tunnels.
+`serve logs tunnel` shows the tunnel log, and `serve down` stops the tunnel with
+the rest of the stack.
+
+Only the chosen service is tunnelled. Serve's local HTTPS proxy is bypassed, so
+the application sees the public hostname. If your application generates
+absolute asset URLs, check that it trusts proxy headers or set
+`ASSET_URL`/`APP_URL` as appropriate for remote access. Quick tunnels are
+ephemeral and public; do not start one for data you would not publish.
+
 ## Dashboard
 
 Open `https://localhost` for a read-only view of every registered
 project, grouped by repository with its primary checkout and workspaces,
-including live service health, URLs, branches and clone status. The dashboard
-starts and stops with the global proxy and needs no explicit port.
+including live service health, URLs, branches, clone status and a running
+Cloudflare quick tunnel with its public URL. The dashboard starts and stops
+with the global proxy and needs no explicit port.
 `serve dashboard --open` ensures it is running and opens it.
 
 ## Commands
@@ -138,6 +163,7 @@ starts and stops with the global proxy and needs no explicit port.
 | `serve npm <args...>` | Run npm in the project Node image or standalone from the current directory. |
 | `serve db connect` | Open a database client. |
 | `serve open [path]` | Open the application URL. |
+| `serve tunnel [service]` | Start a Cloudflare quick tunnel to a running service. |
 | `serve plan [path]` | Print the resolved runtime plan without side effects. |
 | `serve config show\|explain\|validate\|compose` | Inspect the effective configuration. |
 | `serve doctor` | Check Docker, ports, certificates and storage. |
@@ -173,6 +199,8 @@ directory.
 - A standalone Node frontend is at `https://<slug>-node.localhost` (HMR over
   the same secure WebSocket origin).
 - The S3 emulator (Floci) is at `https://<slug>-s3.localhost`.
+- `serve tunnel` exposes a running service at a random
+  `https://<words>.trycloudflare.com` URL.
 - Only single-label `*.localhost` domains are accepted. Serve never modifies
   host DNS or `/etc/hosts`; `*.localhost` resolves to loopback by convention.
 - One global Traefik container owns ports 80 and 443 and joins the shared

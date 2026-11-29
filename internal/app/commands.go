@@ -200,10 +200,10 @@ func (a *App) Destroy(ctx context.Context, opts DestroyOptions) (*DestroyResult,
 	}
 	if _, err := os.Stat(c.Plan.ComposePath); err == nil {
 		if opts.Volumes {
-			if err := a.Docker.ComposeDownVolumes(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c)); err != nil {
+			if err := a.Docker.ComposeDownVolumes(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), a.composeProfiles(c)...); err != nil {
 				return nil, err
 			}
-		} else if err := a.Docker.ComposeDown(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c)); err != nil {
+		} else if err := a.Docker.ComposeDown(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), a.composeProfiles(c)...); err != nil {
 			return nil, err
 		}
 	}

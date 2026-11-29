@@ -192,7 +192,7 @@ func (a *App) Down(ctx context.Context, opts DownOptions) (*Context, error) {
 		return c, nil
 	}
 	a.UI.Step("Stopping %s", c.Plan.Domain)
-	if err := a.Docker.ComposeDown(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c)); err != nil {
+	if err := a.Docker.ComposeDown(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), a.composeProfiles(c)...); err != nil {
 		return nil, err
 	}
 	if err := a.markStatus(ctx, c, state.StatusStopped); err != nil {
@@ -283,24 +283,38 @@ func (a *App) containerStatuses(ctx context.Context, c *Context) ([]ServiceStatu
 	for _, container := range containers {
 		byService[container.Service] = container
 	}
-	out := make([]ServiceStatus, 0, len(c.Plan.Services))
+	out := make([]ServiceStatus, 0, len(c.Plan.Services)+1)
 	for _, svc := range c.Plan.Services {
-		status := ServiceStatus{ID: svc.ID, Kind: svc.Kind, Image: svc.Image, State: "stopped"}
-		if container, ok := byService[svc.ID]; ok {
-			status.State = strings.ToLower(container.State)
-			status.Status = container.Status
-			status.Health = strings.ToLower(container.Health)
-			status.Exit = container.ExitCode
-			status.Running = status.State == "running"
-			for _, p := range container.Publishers {
-				if p.PublishedPort > 0 {
-					status.Ports = append(status.Ports, p.PublishedPort)
-				}
-			}
+		var container *docker.Container
+		if found, ok := byService[svc.ID]; ok {
+			container = &found
 		}
-		out = append(out, status)
+		out = append(out, serviceStatusFor(svc.ID, svc.Kind, svc.Image, container))
+	}
+	if !c.Plan.HasService("tunnel") && fileExists(tunnelOverlayPath(c)) {
+		if container, ok := byService["tunnel"]; ok {
+			out = append(out, serviceStatusFor("tunnel", "tunnel", "", &container))
+		}
 	}
 	return out, nil
+}
+
+func serviceStatusFor(id, kind, image string, container *docker.Container) ServiceStatus {
+	status := ServiceStatus{ID: id, Kind: kind, Image: image, State: "stopped"}
+	if container == nil {
+		return status
+	}
+	status.State = strings.ToLower(container.State)
+	status.Status = container.Status
+	status.Health = strings.ToLower(container.Health)
+	status.Exit = container.ExitCode
+	status.Running = status.State == "running"
+	for _, p := range container.Publishers {
+		if p.PublishedPort > 0 {
+			status.Ports = append(status.Ports, p.PublishedPort)
+		}
+	}
+	return status
 }
 
 func anyRunning(statuses []ServiceStatus) bool {
@@ -346,9 +360,14 @@ func (a *App) Logs(ctx context.Context, opts LogsOptions) error {
 		opts.Services = nil
 	} else {
 		for _, svc := range opts.Services {
-			if !c.Plan.HasService(svc) {
-				return fmt.Errorf("service %q is not part of this environment (available: %s)", svc, strings.Join(serviceIDs(c.Plan), ", "))
+			if c.Plan.HasService(svc) {
+				continue
 			}
+			// The tunnel is an on-demand overlay service, not part of the plan.
+			if svc == "tunnel" && fileExists(tunnelOverlayPath(c)) {
+				continue
+			}
+			return fmt.Errorf("service %q is not part of this environment (available: %s)", svc, strings.Join(serviceIDs(c.Plan), ", "))
 		}
 	}
 	tail := opts.Tail

@@ -332,7 +332,7 @@ func (a *App) WorkspaceRemove(ctx context.Context, opts WorkspaceRemoveOptions) 
 		child, resolveErr := a.Resolve(ctx, ResolveOptions{Target: target.CanonicalRoot, Register: false})
 		if resolveErr == nil {
 			if _, statErr := os.Stat(child.Plan.ComposePath); statErr == nil {
-				_ = a.Docker.ComposeDown(ctx, a.Paths.ProjectDir(child.Plan.ProjectID), child.Plan.ProjectID, a.composeFiles(child))
+				_ = a.Docker.ComposeDown(ctx, a.Paths.ProjectDir(child.Plan.ProjectID), child.Plan.ProjectID, a.composeFiles(child), a.composeProfiles(child)...)
 			}
 		}
 		if opts.DeleteWorktree {

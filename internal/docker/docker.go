@@ -57,6 +57,16 @@ func (c *CLI) Interactive(ctx context.Context, args ...string) error {
 	return c.run(ctx, os.Stdin, os.Stdout, os.Stderr, args...)
 }
 
+// CombinedOutput runs a command and returns stdout and stderr together. Docker
+// logs are split between the two streams, so reading only stdout can miss them.
+func (c *CLI) CombinedOutput(ctx context.Context, args ...string) ([]byte, error) {
+	var buf bytes.Buffer
+	if err := c.run(ctx, nil, &buf, &buf, args...); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
 func (c *CLI) run(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, args ...string) error {
 	bin := c.DockerBin
 	if bin == "" {
@@ -83,7 +93,12 @@ func (c *CLI) run(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer
 }
 
 func ComposeArgs(projectDir, project string, files []string, args ...string) []string {
+	return composeArgs(projectDir, project, files, nil, args)
+}
+
+func composeArgs(projectDir, project string, files, global []string, args []string) []string {
 	out := []string{"compose", "--ansi", "never"}
+	out = append(out, global...)
 	if projectDir != "" {
 		out = append(out, "--project-directory", projectDir)
 	}
@@ -121,12 +136,22 @@ func (c *CLI) ComposeUp(ctx context.Context, projectDir, project string, files [
 	return c.Compose(ctx, projectDir, project, files, args...)
 }
 
-func (c *CLI) ComposeDown(ctx context.Context, projectDir, project string, files []string) error {
-	return c.Compose(ctx, projectDir, project, files, "down", "--remove-orphans")
+func (c *CLI) ComposeDown(ctx context.Context, projectDir, project string, files []string, profiles ...string) error {
+	return c.Run(ctx, composeArgs(projectDir, project, files, profileFlags(profiles), []string{"down", "--remove-orphans"})...)
 }
 
-func (c *CLI) ComposeDownVolumes(ctx context.Context, projectDir, project string, files []string) error {
-	return c.Compose(ctx, projectDir, project, files, "down", "--volumes", "--remove-orphans")
+func (c *CLI) ComposeDownVolumes(ctx context.Context, projectDir, project string, files []string, profiles ...string) error {
+	return c.Run(ctx, composeArgs(projectDir, project, files, profileFlags(profiles), []string{"down", "--volumes", "--remove-orphans"})...)
+}
+
+func profileFlags(profiles []string) []string {
+	var out []string
+	for _, profile := range profiles {
+		if profile != "" {
+			out = append(out, "--profile", profile)
+		}
+	}
+	return out
 }
 
 func (c *CLI) ComposeUpServices(ctx context.Context, projectDir, project string, files []string, services ...string) error {
@@ -135,9 +160,23 @@ func (c *CLI) ComposeUpServices(ctx context.Context, projectDir, project string,
 	return c.Compose(ctx, projectDir, project, files, args...)
 }
 
+// ComposeUpProfile starts a service that belongs to an inactive Compose
+// profile. It does not start dependencies, so callers can keep an on-demand
+// helper container independent of the existing stack.
+func (c *CLI) ComposeUpProfile(ctx context.Context, projectDir, project string, files []string, profile string, services ...string) error {
+	args := []string{"up", "-d", "--no-deps"}
+	args = append(args, services...)
+	return c.Run(ctx, composeArgs(projectDir, project, files, []string{"--profile", profile}, args)...)
+}
+
 func (c *CLI) ComposeStopServices(ctx context.Context, projectDir, project string, files []string, services ...string) error {
 	args := append([]string{"stop"}, services...)
 	return c.Compose(ctx, projectDir, project, files, args...)
+}
+
+func (c *CLI) ComposeRemoveProfile(ctx context.Context, projectDir, project string, files []string, profile string, services ...string) error {
+	args := append([]string{"rm", "--stop", "--force"}, services...)
+	return c.Run(ctx, composeArgs(projectDir, project, files, profileFlags([]string{profile}), args)...)
 }
 
 func (c *CLI) ComposeRestart(ctx context.Context, projectDir, project string, files []string, services ...string) error {
@@ -363,6 +402,15 @@ func (c *CLI) ComposeLogs(ctx context.Context, projectDir, project string, files
 	}
 	args = append(args, services...)
 	return c.ComposeInteractive(ctx, projectDir, project, files, args...)
+}
+
+func (c *CLI) ComposeLogsOutput(ctx context.Context, projectDir, project string, files []string, tail string, services ...string) ([]byte, error) {
+	args := []string{"logs", "--no-color"}
+	if tail != "" {
+		args = append(args, "--tail", tail)
+	}
+	args = append(args, services...)
+	return c.CombinedOutput(ctx, ComposeArgs(projectDir, project, files, args...)...)
 }
 
 func (c *CLI) ComposeExec(ctx context.Context, projectDir, project string, files []string, service string, tty bool, command ...string) error {

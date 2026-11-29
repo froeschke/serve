@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- `serve tunnel [service]` starts an on-demand Cloudflare quick tunnel in a
+  pinned `cloudflare/cloudflared` container. It defaults to the primary
+  application service, prints the assigned `*.trycloudflare.com` URL, survives
+  `serve up`, and can be stopped alone with `serve tunnel stop` or removed with
+  `serve down`. The dashboard shows the tunnel state and public URL. No
+  configuration is required.
 - Project PHP images now derive from pinned `serversideup/php` FPM releases.
   Extensions are installed with `install-php-extensions`, Composer comes from
   the base image, and `www-data` is remapped to the host UID/GID at build time

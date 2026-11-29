@@ -17,6 +17,7 @@ The page refreshes every 15 seconds and shows:
 - projects grouped by repository, with every primary checkout and workspace;
 - running, stopped or incomplete status;
 - app, Mailpit, Vite or Node dev server, and S3 URLs;
+- a running Cloudflare quick tunnel, its public URL and tunnel container state;
 - branch, clone status and source environment;
 - planned services with container state, health and image;
 - the shared proxy state and Docker availability.
@@ -41,8 +42,14 @@ to focus the filter.
       "domain": "shop.localhost",
       "status": "running",
       "primary": true,
+      "urls": {
+        "app": "https://shop.localhost",
+        "tunnel": "https://demo-words.trycloudflare.com"
+      },
+      "tunnel": { "running": true, "url": "https://demo-words.trycloudflare.com" },
       "services": [
-        { "id": "php", "state": "running", "health": "healthy", "running": true }
+        { "id": "php", "state": "running", "health": "healthy", "running": true },
+        { "id": "tunnel", "state": "running", "running": true }
       ]
     },
     {

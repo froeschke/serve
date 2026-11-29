@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -415,5 +416,20 @@ func (a *App) persistContext(ctx context.Context, c *Context) error {
 func (a *App) composeFiles(c *Context) []string {
 	files := []string{c.Plan.ComposePath}
 	files = append(files, c.Config.ComposeFiles(c.Root)...)
+	if overlay := tunnelOverlayPath(c); fileExists(overlay) {
+		files = append(files, overlay)
+	}
 	return files
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
+}
+
+func (a *App) composeProfiles(c *Context) []string {
+	if fileExists(tunnelOverlayPath(c)) {
+		return []string{"tunnel"}
+	}
+	return nil
 }

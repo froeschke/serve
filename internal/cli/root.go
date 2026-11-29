@@ -60,6 +60,7 @@ func NewRootCommand(stdout, stderr io.Writer) *cobra.Command {
 		newNPMCommand(opts),
 		newDBCommand(opts),
 		newOpenCommand(opts),
+		newTunnelCommand(opts),
 		newPlanCommand(opts),
 		newConfigCommand(opts),
 		newDoctorCommand(opts),

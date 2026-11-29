@@ -29,7 +29,8 @@ func TestIndexAndAPI(t *testing.T) {
 			Name:    "shop",
 			Status:  "running",
 			Primary: true,
-			URLs:    map[string]string{"app": "https://shop.localhost"},
+			URLs:    map[string]string{"app": "https://shop.localhost", "tunnel": "https://demo.trycloudflare.com"},
+			Tunnel:  &Tunnel{Running: true, URL: "https://demo.trycloudflare.com"},
 			Services: []Service{{
 				ID: "php", State: "running", Health: "healthy", Running: true,
 			}},
@@ -74,6 +75,9 @@ func TestIndexAndAPI(t *testing.T) {
 	}
 	if !got.Proxy.Running {
 		t.Fatal("proxy status missing")
+	}
+	if got.Projects[0].Tunnel == nil || !got.Projects[0].Tunnel.Running || got.Projects[0].Tunnel.URL == "" {
+		t.Fatalf("tunnel status missing: %+v", got.Projects[0].Tunnel)
 	}
 }
 

@@ -26,12 +26,18 @@ type Service struct {
 	Ports    []int  `json:"ports,omitempty"`
 }
 
+type Tunnel struct {
+	Running bool   `json:"running"`
+	URL     string `json:"url,omitempty"`
+}
+
 type Project struct {
 	ID                  string            `json:"id"`
 	Name                string            `json:"name"`
 	Root                string            `json:"root"`
 	Domain              string            `json:"domain,omitempty"`
 	URLs                map[string]string `json:"urls,omitempty"`
+	Tunnel              *Tunnel           `json:"tunnel,omitempty"`
 	Status              string            `json:"status"`
 	Primary             bool              `json:"primary"`
 	RepositoryID        string            `json:"repositoryId,omitempty"`

@@ -93,6 +93,9 @@ integration, `node` runs the package's dev script as a standalone server, and
 `auto` picks based on the script and directory. Standalone dev servers are at
 `https://<slug>-node.localhost`; Vite at `https://<slug>-vite.localhost`.
 
+Cloudflare quick tunnels are not configured in `serve.yaml`. Start one on demand
+with `serve tunnel [service]`; see [Networking](networking.md).
+
 ## Global config
 
 ```yaml

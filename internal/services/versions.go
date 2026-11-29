@@ -7,14 +7,15 @@ import (
 )
 
 const (
-	TraefikImage   = "traefik:v3.8.0"
-	MailpitImage   = "axllent/mailpit:v1.34.0"
-	FlociImage     = "floci/floci:2.5.0"
-	AWSCLIImage    = "amazon/aws-cli:2.42.5"
-	NginxImage     = "nginx:1.30.8-alpine"
-	ComposerImage  = "composer:2.11.3"
-	RedisImage     = "redis:7.4.12"
-	SQLiteCheckImg = "alpine:3.23"
+	TraefikImage     = "traefik:v3.8.0"
+	MailpitImage     = "axllent/mailpit:v1.34.0"
+	FlociImage       = "floci/floci:2.5.0"
+	AWSCLIImage      = "amazon/aws-cli:2.42.5"
+	NginxImage       = "nginx:1.30.8-alpine"
+	ComposerImage    = "composer:2.11.3"
+	RedisImage       = "redis:7.4.12"
+	SQLiteCheckImg   = "alpine:3.23"
+	CloudflaredImage = "cloudflare/cloudflared:2026.11.2"
 
 	// ServerSideUpPHPTag pins the serversideup/php release used for every
 	// generated project image. The images add a non-root user, Composer,
