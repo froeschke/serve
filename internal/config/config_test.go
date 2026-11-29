@@ -75,6 +75,19 @@ func TestParseRejectsInvalidNodeSettings(t *testing.T) {
 	}
 }
 
+func TestParsePgvectorToggle(t *testing.T) {
+	cfg, err := Parse([]byte("version: 1\nservices:\n  database:\n    driver: postgres\n    pgvector: true\n"), "serve.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.Services.Database.Pgvector.Value(false) {
+		t.Fatal("pgvector should be enabled")
+	}
+	if _, err := Parse([]byte("version: 1\nservices:\n  database:\n    driver: mysql\n    pgvector: true\n"), "serve.yaml"); err == nil {
+		t.Fatal("expected pgvector to require the postgres driver")
+	}
+}
+
 func TestNormalizeDatabaseDriver(t *testing.T) {
 	cases := map[string]string{
 		"pgsql":      "postgres",

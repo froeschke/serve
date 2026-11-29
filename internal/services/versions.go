@@ -133,6 +133,33 @@ func DatabasePort(driver string) int {
 	return 0
 }
 
+// PgvectorInitSQL runs from the official Postgres initdb hook on a fresh data
+// volume. Upgraded volumes get the same extension through ensurePgvector.
+const PgvectorInitSQL = "CREATE EXTENSION IF NOT EXISTS vector;\n"
+
+var pgvectorReleases = []databaseRelease{
+	{Version: "16", Image: "pgvector/pgvector:0.8.7-pg16-trixie"},
+	{Version: "17", Image: "pgvector/pgvector:0.8.7-pg17-trixie"},
+	{Version: "18", Image: "pgvector/pgvector:0.8.7-pg18-trixie"},
+}
+
+func PgvectorImage(version string) (string, error) {
+	if version == "" {
+		version = "17"
+	}
+	major := strings.SplitN(version, ".", 2)[0]
+	for _, r := range pgvectorReleases {
+		if major == r.Version {
+			return r.Image, nil
+		}
+	}
+	var supported []string
+	for _, r := range pgvectorReleases {
+		supported = append(supported, r.Version)
+	}
+	return "", fmt.Errorf("pgvector on PostgreSQL %s is not in Serve's tested table (%s)", version, strings.Join(supported, ", "))
+}
+
 type Strategy string
 
 const (

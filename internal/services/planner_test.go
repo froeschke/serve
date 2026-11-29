@@ -105,6 +105,65 @@ func TestBuildPlanManagedPostgres(t *testing.T) {
 	}
 }
 
+func TestBuildPlanPgvector(t *testing.T) {
+	opts := testOptions(t)
+	opts.Config.Services.Database.Pgvector = config.True
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Database.Pgvector {
+		t.Fatal("pgvector should be enabled")
+	}
+	if !strings.HasPrefix(p.Database.Image, "pgvector/pgvector:0.8.7-pg17-trixie") {
+		t.Fatalf("database image = %q", p.Database.Image)
+	}
+	if p.Generated["pgvector-init"] == "" {
+		t.Fatal("missing generated pgvector init script")
+	}
+	db := p.Service("db")
+	if db == nil {
+		t.Fatal("missing db service")
+	}
+	mounted := false
+	for _, volume := range db.Volumes {
+		if volume.Target == "/docker-entrypoint-initdb.d/10-pgvector.sql" && volume.Source == p.Generated["pgvector-init"] {
+			mounted = true
+		}
+	}
+	if !mounted {
+		t.Fatalf("db volumes = %+v", db.Volumes)
+	}
+	data, err := compose.RenderProject(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "10-pgvector.sql") {
+		t.Fatalf("rendered compose is missing the pgvector init mount:\n%s", data)
+	}
+}
+
+func TestBuildPlanDetectsPgvector(t *testing.T) {
+	opts := testOptions(t)
+	opts.Requirements.Database.Pgvector = true
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !p.Database.Pgvector {
+		t.Fatal("detected pgvector should enable the extension")
+	}
+}
+
+func TestBuildPlanRejectsPgvectorWithoutPostgres(t *testing.T) {
+	opts := testOptions(t)
+	opts.Requirements.Database = framework.DatabaseRequirement{Driver: "sqlite", Database: "database/database.sqlite"}
+	opts.Config.Services.Database.Pgvector = config.True
+	if _, err := services.BuildPlan(opts); err == nil {
+		t.Fatal("expected pgvector to require the postgres driver")
+	}
+}
+
 func TestBuildPlanSQLiteAndQueue(t *testing.T) {
 	opts := testOptions(t)
 	opts.Requirements.Database = framework.DatabaseRequirement{Driver: "sqlite", Database: "database/database.sqlite"}

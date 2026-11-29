@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- PostgreSQL projects can enable pgvector with `services.database.pgvector`,
+  or automatically when `pgvector/pgvector` is installed. Serve uses the pinned
+  `pgvector/pgvector` image and creates the `vector` extension on fresh and
+  existing database volumes.
 - Project PHP images now derive from pinned `serversideup/php` FPM releases.
   Extensions are installed with `install-php-extensions`, Composer comes from
   the base image, and `www-data` is remapped to the host UID/GID at build time

@@ -65,6 +65,7 @@ type DatabaseRequirement struct {
 	Host     string
 	Remote   bool
 	Explicit bool
+	Pgvector bool
 	Source   string
 }
 

@@ -117,6 +117,9 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 	if err := a.waitReady(ctx, c); err != nil {
 		return nil, err
 	}
+	if err := a.ensurePgvector(ctx, c); err != nil {
+		return nil, err
+	}
 	if c.Plan.Floci.Enabled {
 		if err := a.Docker.ComposeRun(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), "floci-init", true, ""); err != nil {
 			return nil, fmt.Errorf("bootstrap local S3 bucket: %w", err)

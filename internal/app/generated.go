@@ -44,6 +44,12 @@ func writeSupportFiles(c *Context) error {
 		return err
 	}
 
+	if c.Plan.Database.Pgvector {
+		if err := state.WriteFileAtomic(c.Plan.Generated["pgvector-init"], []byte(services.PgvectorInitSQL), 0o600); err != nil {
+			return err
+		}
+	}
+
 	if c.Plan.Node.Enabled && c.Plan.Node.DevServer == "vite" {
 		if err := state.WriteFileAtomic(c.Plan.Generated["vite-wrapper"], []byte(assets.Read("vite/vite-server.mjs")), 0o600); err != nil {
 			return err

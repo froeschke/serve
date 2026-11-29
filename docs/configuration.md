@@ -46,6 +46,7 @@ services:
     driver: postgres             # sqlite | postgres | mysql | mariadb | none
     version: "17"
     database: shop
+    pgvector: auto               # true enables the vector extension on postgres
     expose_port: false           # bind 127.0.0.1 only when true
     port: 5432
   redis:
