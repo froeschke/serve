@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Vite wrapper is no longer bind-mounted into `node_modules`. `npm ci`
+  empties `node_modules` on start, and unlinking the mounted file failed with
+  `EBUSY`, leaving the node container in a restart loop. The wrapper is now
+  mounted under `/opt/serve` and copied in after the install step.
 - `serve tunnel [service]` starts an on-demand Cloudflare quick tunnel in a
   pinned `cloudflare/cloudflared` container. It defaults to the primary
   application service, prints the assigned `*.trycloudflare.com` URL, survives

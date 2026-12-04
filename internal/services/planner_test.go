@@ -271,6 +271,59 @@ func TestBuildPlanExplicitRootDevServer(t *testing.T) {
 	}
 }
 
+func TestBuildPlanViteWrapperMountsOutsideNodeModules(t *testing.T) {
+	opts := testOptions(t)
+	pkg := `{"scripts":{"dev":"vite"},"devDependencies":{"vite":"^7.0.0"}}`
+	if err := os.WriteFile(filepath.Join(opts.Root, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(opts.Root, "package-lock.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Node.DevServer != "vite" {
+		t.Fatalf("dev server = %q", p.Node.DevServer)
+	}
+	svc := p.Service("node")
+	if svc == nil {
+		t.Fatal("missing node service")
+	}
+
+	// npm ci empties node_modules, so the wrapper must not be a bind mount
+	// inside it: unlinking a bind-mounted file fails with EBUSY.
+	wrapperMounted := false
+	for _, v := range svc.Volumes {
+		if strings.Contains(v.Target, "/node_modules/") {
+			t.Errorf("volume must not target node_modules: %s", v.Target)
+		}
+		if v.Target == "/opt/serve/vite-server.mjs" {
+			wrapperMounted = v.ReadOnly && v.Source == p.Generated["vite-wrapper"]
+		}
+	}
+	if !wrapperMounted {
+		t.Fatal("missing read-only wrapper mount at /opt/serve/vite-server.mjs")
+	}
+
+	command := strings.Join(svc.Command, " ")
+	for _, want := range []string{
+		"npm ci",
+		"mkdir -p /app/node_modules/.serve",
+		"cp /opt/serve/vite-server.mjs /app/node_modules/.serve/vite-server.mjs",
+		"exec node /app/node_modules/.serve/vite-server.mjs",
+	} {
+		if !strings.Contains(command, want) {
+			t.Errorf("command is missing %q: %s", want, command)
+		}
+	}
+	if strings.Index(command, "npm ci") > strings.Index(command, "cp /opt/serve/vite-server.mjs") {
+		t.Error("the wrapper must be copied after the install step")
+	}
+}
+
 func TestBuildPlanRootDevScriptWithoutProxy(t *testing.T) {
 	opts := testOptions(t)
 	pkg := `{"scripts":{"dev":"node server.js"}}`
