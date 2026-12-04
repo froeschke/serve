@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Vite wrapper no longer loads `vite.config.*` a second time. Passing a
+  pre-loaded config to `createServer` duplicated the Laravel plugin and its
+  middleware, so `/index.html` requests ended the response twice and crashed
+  the dev server with `ERR_STREAM_WRITE_AFTER_END`.
 - The Vite wrapper is no longer bind-mounted into `node_modules`. `npm ci`
   empties `node_modules` on start, and unlinking the mounted file failed with
   `EBUSY`, leaving the node container in a restart loop. The wrapper is now
