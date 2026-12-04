@@ -389,8 +389,14 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 	if p.Node.DevServer != "" {
 		svc.Proxy = &plan.ProxyRoute{Domain: p.Node.Domain, Port: p.Node.Port, Websocket: true}
 		svc.Labels = labels(traefikLabels(p.ProjectID+"-"+p.Node.DevServer, p.Node.Domain, p.Node.Port))
+		// A Laravel project has no root index.html, so Vite answers "/" with
+		// 404. Probe the always-present client entry instead.
+		healthPath := "/"
+		if p.Node.DevServer == node.DevServerVite {
+			healthPath = "/@vite/client"
+		}
 		svc.Healthcheck = &plan.Healthcheck{
-			Test:     []string{"CMD-SHELL", fmt.Sprintf("wget -q --spider http://127.0.0.1:%d/ || exit 1", p.Node.Port)},
+			Test:     []string{"CMD-SHELL", fmt.Sprintf("wget -q --spider http://127.0.0.1:%d%s || exit 1", p.Node.Port, healthPath)},
 			Interval: "5s", Timeout: "3s", Retries: 60, StartPeriod: "30s",
 		}
 	}

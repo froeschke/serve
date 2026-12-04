@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The Vite healthcheck now probes `/@vite/client` instead of `/`. Laravel has
+  no root `index.html`, so Vite answered the old probe with 404 and the node
+  service never reported healthy.
 - The Vite wrapper no longer loads `vite.config.*` a second time. Passing a
   pre-loaded config to `createServer` duplicated the Laravel plugin and its
   middleware, so `/index.html` requests ended the response twice and crashed

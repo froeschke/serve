@@ -322,6 +322,9 @@ func TestBuildPlanViteWrapperMountsOutsideNodeModules(t *testing.T) {
 	if strings.Index(command, "npm ci") > strings.Index(command, "cp /opt/serve/vite-server.mjs") {
 		t.Error("the wrapper must be copied after the install step")
 	}
+	if svc.Healthcheck == nil || !strings.Contains(strings.Join(svc.Healthcheck.Test, " "), "/@vite/client") {
+		t.Errorf("vite healthcheck must probe /@vite/client: %+v", svc.Healthcheck)
+	}
 }
 
 func TestBuildPlanRootDevScriptWithoutProxy(t *testing.T) {
