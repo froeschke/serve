@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import { createServer, mergeConfig, loadConfigFromFile } from 'vite'
+import { createServer } from 'vite'
 
 const root = process.env.SERVE_APP_ROOT || process.cwd()
 const host = process.env.SERVE_VITE_HOST || '0.0.0.0'
@@ -19,13 +19,12 @@ if (!publicHost) {
 const hotURL = `${publicProtocol}://${publicHost}`
 
 async function main() {
-  let loaded = null
-  if (configPath) {
-    loaded = await loadConfigFromFile({ command: 'serve', mode: 'development' }, configPath, root)
-  }
-  const base = loaded?.config || {}
-  const override = {
+  // Let Vite load the project config itself. Loading it here and passing the
+  // result to createServer makes Vite load it a second time, which duplicates
+  // plugins (and their middleware).
+  const server = await createServer({
     root,
+    configFile: configPath,
     server: {
       host,
       port,
@@ -40,9 +39,7 @@ async function main() {
         clientPort: publicPort,
       },
     },
-  }
-  const config = mergeConfig(base, override)
-  const server = await createServer(config)
+  })
   await server.listen()
 
   const writeHot = () => {
