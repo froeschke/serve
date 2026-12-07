@@ -326,10 +326,20 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 	if p.Node.Directory != "" {
 		nodeRoot = "/app/" + filepath.ToSlash(p.Node.Directory)
 	}
+	wrapperDir := nodeRoot + "/node_modules/.serve"
+	wrapperPath := wrapperDir + "/vite-server.mjs"
 	var run []string
+	var prep []string
 	switch p.Node.DevServer {
 	case node.DevServerVite:
-		run = []string{"node", nodeRoot + "/node_modules/.serve/vite-server.mjs"}
+		run = []string{"node", wrapperPath}
+		// npm ci removes node_modules before installing. A bind-mounted wrapper
+		// file inside node_modules cannot be unlinked (EBUSY), so install first
+		// and copy the wrapper in from its own mount afterwards.
+		prep = []string{
+			"mkdir -p " + shellQuote(wrapperDir),
+			"cp " + shellQuote("/opt/serve/vite-server.mjs") + " " + shellQuote(wrapperPath),
+		}
 	case node.DevServerNode:
 		run = node.RunCommand(p.Node.PackageManager, p.Node.Script)
 		// Most Node dev servers read HOST/PORT when the script does not set a
@@ -340,10 +350,13 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 		run = node.RunCommand(p.Node.PackageManager, p.Node.Script)
 	}
 	install := node.InstallCommand(filepath.Join(opts.Root, p.Node.Directory), p.Node.PackageManager, p.Node.Lockfile)
-	command := []string{"sh", "-lc", strings.Join(install, " ") + " && exec " + strings.Join(run, " ")}
+	steps := []string{shellJoin(install)}
+	steps = append(steps, prep...)
+	steps = append(steps, "exec "+shellJoin(run))
+	command := []string{"sh", "-lc", strings.Join(steps, " && ")}
 	if p.Node.DevServer == node.DevServerVite {
 		volumes = append(volumes, plan.VolumePlan{
-			Source: p.Generated["vite-wrapper"], Target: nodeRoot + "/node_modules/.serve/vite-server.mjs", ReadOnly: true,
+			Source: p.Generated["vite-wrapper"], Target: "/opt/serve/vite-server.mjs", ReadOnly: true,
 		})
 		env["SERVE_APP_ROOT"] = nodeRoot
 		env["SERVE_VITE_HOST"] = "0.0.0.0"
@@ -376,8 +389,14 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 	if p.Node.DevServer != "" {
 		svc.Proxy = &plan.ProxyRoute{Domain: p.Node.Domain, Port: p.Node.Port, Websocket: true}
 		svc.Labels = labels(traefikLabels(p.ProjectID+"-"+p.Node.DevServer, p.Node.Domain, p.Node.Port))
+		// A Laravel project has no root index.html, so Vite answers "/" with
+		// 404. Probe the always-present client entry instead.
+		healthPath := "/"
+		if p.Node.DevServer == node.DevServerVite {
+			healthPath = "/@vite/client"
+		}
 		svc.Healthcheck = &plan.Healthcheck{
-			Test:     []string{"CMD-SHELL", fmt.Sprintf("wget -q --spider http://127.0.0.1:%d/ || exit 1", p.Node.Port)},
+			Test:     []string{"CMD-SHELL", fmt.Sprintf("wget -q --spider http://127.0.0.1:%d%s || exit 1", p.Node.Port, healthPath)},
 			Interval: "5s", Timeout: "3s", Retries: 60, StartPeriod: "30s",
 		}
 	}
@@ -393,4 +412,19 @@ func traefikLabels(router, domain string, port int) map[string]string {
 		"traefik.http.routers." + router + ".tls":                       "true",
 		"traefik.http.services." + router + ".loadbalancer.server.port": strconv.Itoa(port),
 	}
+}
+
+func shellJoin(args []string) string {
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		quoted[i] = shellQuote(arg)
+	}
+	return strings.Join(quoted, " ")
+}
+
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsAny(s, " \t\n'\"\\$`&|;<>()*?[]#~!") {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
