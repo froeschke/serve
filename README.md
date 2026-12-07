@@ -179,6 +179,39 @@ Global flags: `--json` keeps stdout machine-readable, `--quiet` suppresses
 progress output, and `--project <path>` targets a project instead of the current
 directory.
 
+## Agent skills
+
+A coding-agent skill lives in [`skills/serve`](skills/serve/SKILL.md). It teaches
+an agent how to inspect, operate and troubleshoot a Serve environment: which
+commands to prefer, how the generated stack is meant to be changed, how to run
+Artisan/Composer/npm in the right container, and which operations can delete
+data or publish a service.
+
+Install it with the cross-agent [Skills CLI](https://skills.sh):
+
+```sh
+npx skills add froeschke/serve --skill serve
+npx skills add froeschke/serve --skill serve -g   # user-wide instead of project
+```
+
+Or symlink the skill directory where your agent discovers skills. `~/.agents/skills`
+covers Codex, Cursor, Gemini CLI and OpenCode; Claude Code uses
+`~/.claude/skills`:
+
+```sh
+mkdir -p ~/.agents/skills
+ln -s "$PWD/skills/serve" ~/.agents/skills/serve
+
+# Claude Code
+mkdir -p ~/.claude/skills
+ln -s "$PWD/skills/serve" ~/.claude/skills/serve
+```
+
+A symlink keeps the skill current when the repository is updated. For a
+project-local install, use `.agents/skills/serve`, `.opencode/skills/serve` or
+`.claude/skills/serve`. The skill has no runtime dependencies beyond the `serve`
+binary itself and loads its detailed references only when a task needs them.
+
 ## Documentation
 
 - [Architecture](docs/architecture.md)

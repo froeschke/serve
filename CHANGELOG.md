@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A coding-agent skill in `skills/serve` teaches agents to operate and
+  troubleshoot Serve environments, with separate references for commands,
+  configuration, workspaces and troubleshooting. It installs through the
+  cross-agent Skills CLI or by symlinking into an agent's skills directory.
 - `serve tunnel [service]` starts an on-demand Cloudflare quick tunnel in a
   pinned `cloudflare/cloudflared` container. It defaults to the primary
   application service, prints the assigned `*.trycloudflare.com` URL, survives
