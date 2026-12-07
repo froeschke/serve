@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A coding-agent skill in `skills/serve` teaches agents to operate and
+  troubleshoot Serve environments, with separate references for commands,
+  configuration, workspaces and troubleshooting. It installs through the
+  cross-agent Skills CLI or by symlinking into an agent's skills directory.
 - The Vite healthcheck now probes `/@vite/client` instead of `/`. Laravel has
   no root `index.html`, so Vite answered the old probe with 404 and the node
   service never reported healthy.
