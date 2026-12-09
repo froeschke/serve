@@ -11,6 +11,21 @@ import (
 	"github.com/froeschke/serve/internal/state"
 )
 
+func TestLocalhostDomainAcceptsNestedServiceRoutes(t *testing.T) {
+	valid := []string{"shop.localhost", "mail.shop.localhost", "nuxt.shop-billing.localhost", "localhost.localhost"}
+	for _, domain := range valid {
+		if !localhostDomain(domain) {
+			t.Errorf("localhostDomain(%q) = false, want true", domain)
+		}
+	}
+	invalid := []string{"", "localhost", "shop.example.com", ".shop.localhost", "shop..localhost", "-shop.localhost", "shop-.localhost", "shop.localhost."}
+	for _, domain := range invalid {
+		if localhostDomain(domain) {
+			t.Errorf("localhostDomain(%q) = true, want false", domain)
+		}
+	}
+}
+
 func TestWriteConfigRoutesDashboardAndAddsHostGateway(t *testing.T) {
 	root := t.TempDir()
 	paths := state.Paths{

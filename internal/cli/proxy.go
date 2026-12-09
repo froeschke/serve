@@ -169,6 +169,12 @@ func newCertsCommand(opts *Options) *cobra.Command {
 				if err != nil {
 					return err
 				}
+				manager := proxy.New(a.Paths, a.Global, a.Docker)
+				if status, err := manager.Status(cmd.Context()); err == nil && status.Running {
+					if err := manager.Restart(cmd.Context()); err != nil {
+						ui.Warn("certificate renewed, but Traefik could not be restarted: %v", err)
+					}
+				}
 				if opts.JSON {
 					return ui.EmitJSON(result)
 				}

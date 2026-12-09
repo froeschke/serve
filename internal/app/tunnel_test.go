@@ -21,8 +21,8 @@ func tunnelTestPlan() *plan.RuntimePlan {
 			{ID: "php", Kind: "php"},
 			{ID: "web", Kind: "web", Proxy: &plan.ProxyRoute{Domain: "shop.localhost", Port: 80}},
 			{ID: "db", Kind: "database"},
-			{ID: "mailpit", Kind: "mailpit", Proxy: &plan.ProxyRoute{Domain: "shop-mail.localhost", Port: 8025}},
-			{ID: "node", Kind: "node", Proxy: &plan.ProxyRoute{Domain: "shop-node.localhost", Port: 3000, Websocket: true}},
+			{ID: "mailpit", Kind: "mailpit", Proxy: &plan.ProxyRoute{Domain: "mail.shop.localhost", Port: 8025}},
+			{ID: "node", Kind: "node", Proxy: &plan.ProxyRoute{Domain: "nuxt.shop.localhost", Port: 3000, Websocket: true}},
 		},
 	}
 }

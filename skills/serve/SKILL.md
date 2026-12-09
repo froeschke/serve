@@ -69,10 +69,10 @@ Each environment has exactly one application label under `.localhost`:
 | Service | URL |
 | --- | --- |
 | Application | `https://<slug>.localhost` |
-| Mailpit | `https://<slug>-mail.localhost` |
-| Vite (Laravel root) | `https://<slug>-vite.localhost` |
-| Standalone Node frontend | `https://<slug>-node.localhost` |
-| Floci S3 | `https://<slug>-s3.localhost` |
+| Mailpit | `https://mail.<slug>.localhost` |
+| Vite (Laravel root) | `https://vite.<slug>.localhost` |
+| Standalone Node frontend | `https://<framework>.<slug>.localhost` (`nuxt`, `next`, ...; `node` if unknown) |
+| Floci S3 | `https://s3.<slug>.localhost` |
 | Dashboard (all projects) | `https://localhost` |
 | Cloudflare quick tunnel | random `https://*.trycloudflare.com`, on demand |
 

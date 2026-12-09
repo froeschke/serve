@@ -109,8 +109,10 @@ type NodePlan struct {
 	PackageManager string `json:"packageManager,omitempty" yaml:"packageManager,omitempty"`
 	Script         string `json:"script,omitempty" yaml:"script,omitempty"`
 	Directory      string `json:"directory,omitempty" yaml:"directory,omitempty"`
+	Framework      string `json:"framework,omitempty" yaml:"framework,omitempty"`
 	DevServer      string `json:"devServer,omitempty" yaml:"devServer,omitempty"`
 	Port           int    `json:"port,omitempty" yaml:"port,omitempty"`
+	Name           string `json:"name,omitempty" yaml:"name,omitempty"`
 	Domain         string `json:"domain,omitempty" yaml:"domain,omitempty"`
 	ViteConfig     string `json:"viteConfig,omitempty" yaml:"viteConfig,omitempty"`
 	Lockfile       string `json:"lockfile,omitempty" yaml:"lockfile,omitempty"`

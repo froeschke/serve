@@ -7,21 +7,23 @@ Every environment gets exactly one app label under `.localhost`:
 | Service | Domain |
 | --- | --- |
 | Application | `https://<slug>.localhost` |
-| Mailpit | `https://<slug>-mail.localhost` |
-| Vite/HMR | `https://<slug>-vite.localhost` |
-| Node dev server/HMR | `https://<slug>-node.localhost` |
-| S3/Floci | `https://<slug>-s3.localhost` |
+| Mailpit | `https://mail.<slug>.localhost` |
+| Vite/HMR | `https://vite.<slug>.localhost` |
+| Node dev server/HMR | `https://<framework>.<slug>.localhost` (for example `nuxt`, `next`, `sveltekit`; `node` when unknown) |
+| S3/Floci | `https://s3.<slug>.localhost` |
 | Cloudflare quick tunnel | on demand, runtime `https://<random>.trycloudflare.com` |
 
-Only single-label names are allowed. `shop.localhost` is valid;
-`nested.shop.localhost` is rejected because a wildcard `*.localhost`
-certificate covers one label. Serve never edits `/etc/hosts`, Windows hosts,
-resolver configuration, or runs a DNS server.
+Service hosts are nested under the project's single-label domain. The
+application itself stays at `<slug>.localhost`; `routing.domain` and
+`routing.additional_domains` still describe single-label project names. Serve
+never edits `/etc/hosts`, Windows hosts, resolver configuration, or runs a DNS
+server.
 
-`*.localhost` is reserved for loopback by RFC 6761 and resolves to `127.0.0.1`
-or `::1` in modern browsers and resolvers. `serve doctor` checks Docker, ports
-and certificate state; a client that does not resolve `.localhost` is outside
-Serve's control and needs a client-specific workaround.
+`.localhost` and names below it are reserved for loopback by RFC 6761 and
+resolve to `127.0.0.1` or `::1` in modern browsers and resolvers. `serve
+doctor` checks Docker, ports and certificate state; a client that does not
+resolve nested `.localhost` names is outside Serve's control and needs a
+client-specific workaround such as `curl --resolve`.
 
 ## Cloudflare quick tunnels
 
@@ -79,9 +81,11 @@ on `127.0.0.1` only.
 ## Certificates
 
 Serve prefers `mkcert` when installed. Otherwise it creates its own local CA and
-a `localhost`/`*.localhost` leaf certificate under Serve's data directory.
-Traefik mounts only the leaf certificate and key; the CA private key is never
-mounted into containers.
+a leaf certificate covering `localhost`, `*.localhost` and one wildcard per
+registered project (`*.<slug>.localhost`) under Serve's data directory. Adding
+a project regenerates the leaf with its wildcard so nested service hosts keep a
+valid certificate. Traefik mounts only the leaf certificate and key; the CA
+private key is never mounted into containers.
 
 Install trust once:
 
@@ -98,7 +102,7 @@ warning. Serve prints the exact command instead of changing trust silently.
 
 Floci is reachable inside Docker at `http://floci:4566`. Laravel is configured
 with `AWS_ENDPOINT` for server-side requests and `AWS_URL` for public object
-URLs (`https://<slug>-s3.localhost`).
+URLs (`https://s3.<slug>.localhost`).
 
 Presigned URLs are generated from the endpoint the application sees, which is
 the internal hostname. Browsers cannot resolve `floci`, so browser uploads or

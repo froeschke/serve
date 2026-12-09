@@ -49,8 +49,31 @@ func TestDetectStandaloneDevServer(t *testing.T) {
 	if d.DevServer != DevServerNode {
 		t.Fatalf("dev server = %q", d.DevServer)
 	}
+	if d.Framework != "next" {
+		t.Fatalf("framework = %q", d.Framework)
+	}
 	if !d.HasScript || d.Script != "dev" {
 		t.Fatalf("script detection = %+v", d)
+	}
+}
+
+func TestDetectPrefersFrameworkOverBundler(t *testing.T) {
+	cases := map[string]string{
+		`{"dependencies":{"nuxt":"^3.0.0","vite":"^6.0.0"}}`:  "nuxt",
+		`{"dependencies":{"astro":"^5.0.0","vite":"^6.0.0"}}`: "astro",
+		`{"devDependencies":{"@sveltejs/kit":"^2.0.0"}}`:      "sveltekit",
+		`{"devDependencies":{"@remix-run/dev":"^2.0.0"}}`:     "remix",
+		`{"devDependencies":{"vite":"^7.0.0"}}`:               "vite",
+		`{"dependencies":{"laravel-vite-plugin":"^1.0.0"}}`:   "",
+	}
+	for pkg, want := range cases {
+		d, err := Detect(t.TempDir(), []byte(pkg), "", "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.Framework != want {
+			t.Errorf("Detect(%s).Framework = %q, want %q", pkg, d.Framework, want)
+		}
 	}
 }
 

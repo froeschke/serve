@@ -33,6 +33,7 @@ type Detection struct {
 	Script         string            `json:"script"`
 	HasScript      bool              `json:"hasScript"`
 	HasVite        bool              `json:"hasVite"`
+	Framework      string            `json:"framework,omitempty"`
 	DevServer      string            `json:"devServer,omitempty"`
 	ViteConfig     string            `json:"viteConfig,omitempty"`
 	Lockfile       string            `json:"lockfile,omitempty"`
@@ -73,6 +74,7 @@ func Detect(root string, packageData []byte, configuredVersion, configuredPM str
 		d.ViteConfig = config
 		d.HasVite = true
 	}
+	d.Framework = frameworkFor(pkg)
 	switch {
 	case d.HasScript:
 		d.DevServer = DevServerForScript(pkg.Scripts["dev"])
@@ -203,6 +205,32 @@ func hasDependency(pkg packageJSON, name string) bool {
 	_, inDeps := pkg.Dependencies[name]
 	_, inDevDeps := pkg.DevDependencies[name]
 	return inDeps || inDevDeps
+}
+
+// frameworkFor names the frontend framework behind a package so it can get a
+// readable service subdomain such as nuxt.shop.localhost. More specific
+// frameworks come before their underlying bundler: Nuxt and Astro both depend
+// on Vite but should not be published as vite.shop.localhost.
+func frameworkFor(pkg packageJSON) string {
+	for _, candidate := range []struct {
+		dependency string
+		label      string
+	}{
+		{"nuxt", "nuxt"},
+		{"next", "next"},
+		{"@sveltejs/kit", "sveltekit"},
+		{"@remix-run/dev", "remix"},
+		{"@remix-run/react", "remix"},
+		{"astro", "astro"},
+		{"gatsby", "gatsby"},
+		{"@angular/core", "angular"},
+		{"vite", "vite"},
+	} {
+		if hasDependency(pkg, candidate.dependency) {
+			return candidate.label
+		}
+	}
+	return ""
 }
 
 func packageHasDevServer(path string) bool {
