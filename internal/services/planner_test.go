@@ -379,6 +379,31 @@ func TestBuildPlanRootDevScriptWithoutProxy(t *testing.T) {
 	}
 }
 
+func TestBuildPlanFlociUsesPathStyleRouting(t *testing.T) {
+	opts := testOptions(t)
+	opts.Requirements.S3 = true
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := p.Service("floci")
+	if svc == nil {
+		t.Fatal("missing Floci service")
+	}
+	router := opts.ProjectID + "-s3"
+	pathStyle := router + "-path-style"
+	for label, want := range map[string]string{
+		"traefik.http.services." + router + ".loadbalancer.passhostheader":                         "false",
+		"traefik.http.routers." + router + ".middlewares":                                          pathStyle,
+		"traefik.http.middlewares." + pathStyle + ".headers.customrequestheaders.X-Forwarded-Host": "floci",
+	} {
+		if got := svc.Labels[label]; got != want {
+			t.Errorf("%s = %q, want %q", label, got, want)
+		}
+	}
+}
+
 func TestRenderedComposeIsValidYAML(t *testing.T) {
 	opts := testOptions(t)
 	p, err := services.BuildPlan(opts)
