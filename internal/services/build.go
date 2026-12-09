@@ -258,6 +258,13 @@ func mailpitService(opts Options, p *plan.RuntimePlan, labels func(map[string]st
 }
 
 func flociService(p *plan.RuntimePlan, labels func(map[string]string) map[string]string) plan.ServicePlan {
+	router := p.ProjectID + "-s3"
+	pathStyle := router + "-path-style"
+	s3Labels := traefikLabels(router, p.Floci.Domain, 4566)
+	s3Labels["traefik.http.services."+router+".loadbalancer.passhostheader"] = "false"
+	s3Labels["traefik.http.routers."+router+".middlewares"] = pathStyle
+	s3Labels["traefik.http.middlewares."+pathStyle+".headers.customrequestheaders.X-Forwarded-Host"] = "floci"
+
 	return plan.ServicePlan{
 		ID:    "floci",
 		Kind:  "floci",
@@ -275,7 +282,7 @@ func flociService(p *plan.RuntimePlan, labels func(map[string]string) map[string
 		Restart:  "unless-stopped",
 		Networks: []string{"default", "serve-proxy"},
 		Proxy:    &plan.ProxyRoute{Domain: p.Floci.Domain, Port: 4566},
-		Labels:   labels(traefikLabels(p.ProjectID+"-s3", p.Floci.Domain, 4566)),
+		Labels:   labels(s3Labels),
 	}
 }
 
