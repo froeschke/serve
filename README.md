@@ -323,7 +323,7 @@ services:
   queue:
     enabled: auto
     workers: 1
-    command: php artisan queue:work --sleep=1 --tries=1
+    command: php artisan queue:listen --sleep=1 --tries=1
   scheduler:
     enabled: auto
 
