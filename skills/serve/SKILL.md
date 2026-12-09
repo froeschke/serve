@@ -88,6 +88,7 @@ depends on detection and `serve.yaml`.
 | Start or apply configuration | `serve up` |
 | Start and rebuild the PHP image | `serve up --build` |
 | Stop, preserve all data | `serve down` |
+| Stop every project, proxy and dashboard | `serve poweroff` |
 | Restart everything | `serve restart` |
 | Restart one service | `serve restart --service queue` |
 | Run Artisan | `serve artisan <args...>` |

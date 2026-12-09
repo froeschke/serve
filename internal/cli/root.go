@@ -48,6 +48,7 @@ func NewRootCommand(stdout, stderr io.Writer) *cobra.Command {
 		newSetupCommand(opts),
 		newUpCommand(opts),
 		newDownCommand(opts),
+		newPoweroffCommand(opts),
 		newRestartCommand(opts),
 		newStatusCommand(opts),
 		newPSCommand(opts),

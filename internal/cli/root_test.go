@@ -35,7 +35,7 @@ func TestHelpListsCoreCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, command := range []string{"up", "workspace", "config", "destroy", "setup", "ps", "dashboard", "tunnel"} {
+	for _, command := range []string{"up", "poweroff", "workspace", "config", "destroy", "setup", "ps", "dashboard", "tunnel"} {
 		if !strings.Contains(out, command) {
 			t.Errorf("help output is missing %q", command)
 		}

@@ -25,6 +25,7 @@ automatically when a primary environment is registered.
 | --- | --- |
 | `serve up [path]` | Create or update the environment. Idempotent; preserves data. Flags: `--build`, `--open`, `--allow-remote`. |
 | `serve down [path]` | Stop containers and keep every named volume, snapshot and generated file. |
+| `serve poweroff` | Stop every registered environment, the shared proxy and the dashboard. Alias: `shutdown`. Preserves data and generated files; takes no path. |
 | `serve restart [path]` | Stop and start the stack. Flag: `--service <id>` restarts one service. Also accepts `--build`, `--open`, `--allow-remote`. |
 | `serve destroy [path] --yes` | Destructive: stop and unregister the environment. `--volumes` deletes named data volumes. |
 | `serve setup [--trust]` | Run host checks and optionally trust Serve's local CA. |

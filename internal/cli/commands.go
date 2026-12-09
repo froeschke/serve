@@ -77,6 +77,47 @@ func newDownCommand(opts *Options) *cobra.Command {
 	return cmd
 }
 
+func newPoweroffCommand(opts *Options) *cobra.Command {
+	return &cobra.Command{
+		Use:     "poweroff",
+		Aliases: []string{"shutdown"},
+		Short:   "Stop every Serve environment, the shared proxy and the dashboard",
+		Long: "Stop every registered environment, the shared Traefik proxy and the dashboard process. " +
+			"Generated files, the registry and data volumes are preserved; run `serve up` to start an environment again.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			a, ui, err := newApp(cmd, opts)
+			if err != nil {
+				return err
+			}
+			result, powerErr := a.Poweroff(cmd.Context())
+			if opts.JSON {
+				if result != nil {
+					if emitErr := ui.EmitJSON(result); emitErr != nil {
+						return emitErr
+					}
+				}
+				return powerErr
+			}
+			if result != nil {
+				stopped := 0
+				for _, project := range result.Projects {
+					if project.Stopped {
+						stopped++
+					}
+				}
+				if powerErr != nil {
+					ui.Warn("Serve stopped %d project(s); some resources could not be stopped", stopped)
+				} else {
+					ui.Success("Serve is powered off (%d project(s) stopped)", stopped)
+					ui.Info("proxy %s, dashboard %s", boolText(result.Proxy), boolText(result.Dashboard))
+				}
+			}
+			return powerErr
+		},
+	}
+}
+
 func newRestartCommand(opts *Options) *cobra.Command {
 	var up app.UpOptions
 	var service string

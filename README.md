@@ -45,8 +45,9 @@ The first run:
    is missing.
 4. Starts the stack behind the shared HTTPS proxy.
 
-Open `https://<project>.localhost`. Run `serve down` to stop everything; named
-volumes and project files are preserved.
+Open `https://<project>.localhost`. Run `serve down` to stop this project, or
+`serve poweroff` to stop every project, the shared proxy and the dashboard;
+named volumes and project files are preserved.
 
 ## Composer and npm outside a project
 
@@ -153,6 +154,7 @@ with the global proxy and needs no explicit port.
 | `serve setup [--trust]` | Check Docker, ports, certificates and storage. |
 | `serve up [path]` | Start or update the environment. Safe to re-run. |
 | `serve down [path]` | Stop containers, keep all data. |
+| `serve poweroff` | Stop every environment, the shared proxy and the dashboard. |
 | `serve restart [path]` | Stop and start again. |
 | `serve status [path]` | Show project, URL, proxy and service state. |
 | `serve ps [path]` | Show this project's containers. |
