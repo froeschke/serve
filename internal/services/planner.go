@@ -186,7 +186,11 @@ func BuildPlan(opts Options) (*plan.RuntimePlan, error) {
 		p.URLs["s3"] = "https://" + p.Floci.Domain
 	}
 	if p.Node.Enabled && p.Node.DevServer != "" {
-		p.URLs[p.Node.DevServer] = "https://" + p.Node.Domain
+		name := p.Node.Name
+		if name == "" {
+			name = p.Node.DevServer
+		}
+		p.URLs[name] = "https://" + p.Node.Domain
 	}
 	if opts.Config.Routing.HTTPS == config.False {
 		p.Diagnostics = append(p.Diagnostics, plan.Diagnostic{
@@ -439,9 +443,13 @@ func planNode(opts Options) (plan.NodePlan, error) {
 	if port == 0 {
 		port = node.DefaultDevPort(det.DevServer)
 	}
+	name := det.Framework
+	if name == "" {
+		name = det.DevServer
+	}
 	domain := ""
 	if det.DevServer != "" {
-		domain = serviceDomain(opts.Domain, det.DevServer)
+		domain = serviceDomain(opts.Domain, name)
 	}
 	return plan.NodePlan{
 		Enabled:        true,
@@ -449,8 +457,10 @@ func planNode(opts Options) (plan.NodePlan, error) {
 		PackageManager: det.PackageManager,
 		Script:         det.Script,
 		Directory:      det.Directory,
+		Framework:      det.Framework,
 		DevServer:      det.DevServer,
 		Port:           port,
+		Name:           name,
 		Domain:         domain,
 		ViteConfig:     det.ViteConfig,
 		Lockfile:       node.Lockfile(nodeRoot, det.PackageManager),
@@ -638,12 +648,18 @@ func copyMap(in map[string]string) map[string]string {
 	return out
 }
 
+// serviceDomain nests a subservice under the project domain, for example
+// mail.shop.localhost or nuxt.shop.localhost. Every project gets its own
+// wildcard certificate SAN so the extra label stays inside *.shop.localhost.
 func serviceDomain(base, service string) string {
-	label := strings.TrimSuffix(base, ".localhost")
-	if label == "" || label == "localhost" {
-		label = "serve"
+	base = strings.TrimSpace(base)
+	if base == "" || base == "localhost" {
+		base = "serve.localhost"
 	}
-	return label + "-" + service + ".localhost"
+	if service == "" {
+		return base
+	}
+	return service + "." + base
 }
 
 func databaseName(slug string) string {

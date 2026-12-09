@@ -43,7 +43,7 @@ always `redis`; workspace data starts empty.
 ## Mailpit
 
 Mailpit is enabled by default. It provides SMTP on internal port `1025` and a
-UI proxied at `https://<slug>-mail.localhost`. Serve injects SMTP settings into
+UI proxied at `https://mail.<slug>.localhost`. Serve injects SMTP settings into
 the runtime environment without rewriting the project `.env`:
 
 ```dotenv
@@ -76,7 +76,7 @@ AWS_BUCKET=<slug>-local
 AWS_ENDPOINT=http://floci:4566
 AWS_ENDPOINT_URL=http://floci:4566
 AWS_USE_PATH_STYLE_ENDPOINT=true
-AWS_URL=https://<slug>-s3.localhost
+AWS_URL=https://s3.<slug>.localhost
 ```
 
 `AWS_URL` lets server-rendered plain object URLs reach the emulator through

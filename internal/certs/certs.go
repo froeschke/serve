@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strings"
 	"time"
 
@@ -37,13 +38,14 @@ func New(paths state.Paths, global config.Global) *Manager {
 }
 
 type Result struct {
-	Provider string    `json:"provider"`
-	CertPath string    `json:"certPath"`
-	KeyPath  string    `json:"keyPath"`
-	CAPath   string    `json:"caPath,omitempty"`
-	Trusted  bool      `json:"trusted"`
-	Expires  time.Time `json:"expires,omitempty"`
-	Notes    []string  `json:"notes,omitempty"`
+	Provider    string    `json:"provider"`
+	CertPath    string    `json:"certPath"`
+	KeyPath     string    `json:"keyPath"`
+	CAPath      string    `json:"caPath,omitempty"`
+	Trusted     bool      `json:"trusted"`
+	Expires     time.Time `json:"expires,omitempty"`
+	Regenerated bool      `json:"regenerated,omitempty"`
+	Notes       []string  `json:"notes,omitempty"`
 }
 
 func (m *Manager) Ensure(ctx context.Context) (Result, error) {
@@ -86,15 +88,19 @@ func (m *Manager) certPaths() (string, string) {
 func (m *Manager) ensureMkcert(ctx context.Context) (Result, error) {
 	certPath, keyPath := m.certPaths()
 	res := Result{Provider: ProviderMkcert, CertPath: certPath, KeyPath: keyPath}
-	if validLeaf(certPath, keyPath) {
+	names := m.dnsNames()
+	if validLeaf(certPath, keyPath, names) {
 		res.Trusted, res.Expires = m.trustStatus(certPath)
 		return res, nil
 	}
-	cmd := exec.CommandContext(ctx, "mkcert", "-cert-file", certPath, "-key-file", keyPath, "*.localhost", "localhost")
+	args := []string{"-cert-file", certPath, "-key-file", keyPath}
+	args = append(args, names...)
+	cmd := exec.CommandContext(ctx, "mkcert", args...)
 	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
 	if err := cmd.Run(); err != nil {
 		return res, fmt.Errorf("mkcert failed: %w", err)
 	}
+	res.Regenerated = true
 	if caroot, err := exec.CommandContext(ctx, "mkcert", "-CAROOT").Output(); err == nil {
 		res.CAPath = filepath.Join(strings.TrimSpace(string(caroot)), "rootCA.pem")
 	}
@@ -115,16 +121,72 @@ func (m *Manager) ensureInternal(ctx context.Context) (Result, error) {
 	if err != nil {
 		return res, err
 	}
-	if !validLeaf(certPath, keyPath) || leafExpiring(certPath, 30*24*time.Hour) {
-		if err := writeLeaf(certPath, keyPath, caCert, caKey); err != nil {
+	names := m.dnsNames()
+	if !validLeaf(certPath, keyPath, names) || leafExpiring(certPath, 30*24*time.Hour) {
+		if err := writeLeaf(certPath, keyPath, caCert, caKey, names); err != nil {
 			return res, err
 		}
+		res.Regenerated = true
 	}
 	res.Trusted, res.Expires = m.trustStatus(certPath)
 	if !res.Trusted {
 		res.Notes = append(res.Notes, "Serve's local CA is not trusted; run `serve setup` or `serve certs trust`")
 	}
 	return res, nil
+}
+
+// dnsNames returns every name the shared leaf certificate must cover. Each
+// registered project contributes its own wildcard so service subdomains such
+// as nuxt.shop.localhost work without a per-project certificate.
+func (m *Manager) dnsNames() []string {
+	names := map[string]bool{"localhost": true, "*.localhost": true}
+	reg, err := state.LoadRegistry(m.Paths)
+	if err == nil {
+		for _, env := range reg.Environments {
+			if env == nil || env.Tombstone {
+				continue
+			}
+			domain := strings.TrimSpace(env.Domain)
+			if !localhostName(domain) {
+				continue
+			}
+			names[domain] = true
+			names["*."+domain] = true
+		}
+	}
+	out := make([]string, 0, len(names))
+	for name := range names {
+		out = append(out, name)
+	}
+	sort.Strings(out)
+	return out
+}
+
+func localhostName(domain string) bool {
+	if len(domain) < len("a.localhost") || len(domain) > 253 {
+		return false
+	}
+	if len(domain) < 10 || domain[len(domain)-10:] != ".localhost" {
+		return false
+	}
+	prefix := domain[:len(domain)-10]
+	if prefix == "" {
+		return false
+	}
+	for _, label := range strings.Split(prefix, ".") {
+		if label == "" || len(label) > 63 {
+			return false
+		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 func loadOrCreateCA(certPath, keyPath string) (*x509.Certificate, *ecdsa.PrivateKey, error) {
@@ -202,7 +264,7 @@ func loadCA(certPath, keyPath string) (*x509.Certificate, *ecdsa.PrivateKey, err
 	return cert, key, nil
 }
 
-func writeLeaf(certPath, keyPath string, ca *x509.Certificate, caKey *ecdsa.PrivateKey) error {
+func writeLeaf(certPath, keyPath string, ca *x509.Certificate, caKey *ecdsa.PrivateKey, names []string) error {
 	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
 		return err
@@ -219,7 +281,7 @@ func writeLeaf(certPath, keyPath string, ca *x509.Certificate, caKey *ecdsa.Priv
 		NotAfter:     now.AddDate(1, 0, 0),
 		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageKeyEncipherment,
 		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
-		DNSNames:     []string{"*.localhost", "localhost"},
+		DNSNames:     names,
 		IPAddresses:  []net.IP{net.ParseIP("127.0.0.1"), net.ParseIP("::1")},
 	}
 	der, err := x509.CreateCertificate(rand.Reader, tmpl, ca, &key.PublicKey, caKey)
@@ -246,7 +308,7 @@ func randomSerial() (*big.Int, error) {
 	return rand.Int(rand.Reader, limit)
 }
 
-func validLeaf(certPath, keyPath string) bool {
+func validLeaf(certPath, keyPath string, names []string) bool {
 	if _, err := os.Stat(keyPath); err != nil {
 		return false
 	}
@@ -257,7 +319,12 @@ func validLeaf(certPath, keyPath string) bool {
 	if time.Now().After(cert.NotAfter) {
 		return false
 	}
-	return hasSAN(cert, "*.localhost")
+	for _, name := range names {
+		if !hasSAN(cert, name) {
+			return false
+		}
+	}
+	return true
 }
 
 func leafExpiring(certPath string, within time.Duration) bool {

@@ -410,6 +410,11 @@ func (a *App) OpenService(ctx context.Context, target, name string) (string, err
 		return "", err
 	}
 	url := c.Plan.URLs[name]
+	// The Node frontend is keyed by its framework (nuxt, next, ...). Keep the
+	// historical "node"/"vite" names usable from scripts and muscle memory.
+	if url == "" && c.Plan.Node.Domain != "" && (name == "node" || name == c.Plan.Node.DevServer) {
+		url = "https://" + c.Plan.Node.Domain
+	}
 	if url == "" {
 		return "", fmt.Errorf("environment %s has no %q URL (available: %s)", c.Plan.Domain, name, strings.Join(sortedURLNames(c.Plan.URLs), ", "))
 	}

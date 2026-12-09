@@ -2,11 +2,13 @@ package proxy
 
 import (
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"net"
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/froeschke/serve/internal/certs"
@@ -65,6 +67,12 @@ func (m *Manager) Ensure(ctx context.Context) (certs.Result, error) {
 	if !running {
 		if err := m.start(ctx); err != nil {
 			return cert, err
+		}
+	} else if cert.Regenerated {
+		// Traefik bind-mounts a single leaf file. Recreate the container so it
+		// picks up a replacement inode and the new per-project SANs.
+		if err := m.Docker.Compose(ctx, m.Paths.ProxyDir(), ProjectName, m.Files(), "up", "-d", "--force-recreate", ServiceName); err != nil {
+			return cert, fmt.Errorf("reload Traefik after renewing the certificate: %w", err)
 		}
 	}
 	if err := m.ensureDashboard(); err != nil {
@@ -199,6 +207,13 @@ func (m *Manager) writeConfig(cert certs.Result) error {
         certFile: /etc/traefik/certs/localhost.pem
         keyFile: /etc/traefik/certs/localhost-key.pem
 `)
+	// The fingerprint changes when the leaf certificate gains a SAN (for
+	// example a new project wildcard), which makes Traefik's file provider
+	// reload the renewed certificate without recreating the proxy.
+	if data, err := os.ReadFile(cert.CertPath); err == nil {
+		sum := sha256.Sum256(data)
+		tlsYAML = fmt.Sprintf("# certificate sha256: %x\n%s", sum[:8], tlsYAML)
+	}
 	if err := state.WriteFileAtomic(filepath.Join(m.Paths.ProxyDir(), "dynamic", "tls.yaml"), []byte(tlsYAML), 0o600); err != nil {
 		return err
 	}
@@ -296,8 +311,8 @@ func ValidatePlanRoutes(p *plan.RuntimePlan) error {
 		if svc.Proxy.Domain == "" {
 			return fmt.Errorf("service %s has an empty proxy domain", svc.ID)
 		}
-		if !singleLabelLocalhost(svc.Proxy.Domain) {
-			return fmt.Errorf("service %s route %q is not a single-label .localhost domain", svc.ID, svc.Proxy.Domain)
+		if !localhostDomain(svc.Proxy.Domain) {
+			return fmt.Errorf("service %s route %q is not a valid .localhost domain", svc.ID, svc.Proxy.Domain)
 		}
 		attached := false
 		for _, n := range svc.Networks {
@@ -312,21 +327,31 @@ func ValidatePlanRoutes(p *plan.RuntimePlan) error {
 	return nil
 }
 
-func singleLabelLocalhost(domain string) bool {
-	if len(domain) < len("a.localhost") || len(domain) > 63 {
+// localhostDomain accepts label.localhost and nested service routes such as
+// nuxt.shop.localhost. Every label must be a valid DNS label.
+func localhostDomain(domain string) bool {
+	if len(domain) < len("a.localhost") || len(domain) > 253 {
 		return false
 	}
 	if len(domain) < 10 || domain[len(domain)-10:] != ".localhost" {
 		return false
 	}
-	label := domain[:len(domain)-10]
-	if label == "" || label == "localhost" {
+	prefix := domain[:len(domain)-10]
+	if prefix == "" {
 		return false
 	}
-	for _, r := range label {
-		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+	for _, label := range strings.Split(prefix, ".") {
+		if label == "" || len(label) > 63 {
 			return false
 		}
+		if label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '-') {
+				return false
+			}
+		}
 	}
-	return label[0] != '-' && label[len(label)-1] != '-'
+	return true
 }

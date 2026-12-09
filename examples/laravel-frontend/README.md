@@ -34,9 +34,10 @@ serve logs node
 ```
 
 Serve starts the frontend dev script from the configured directory, proxies it
-at `https://shop-node.localhost`, and leaves the Laravel app at
+at its framework subdomain (for example `https://nuxt.shop.localhost` or
+`https://next.shop.localhost`), and leaves the Laravel app at
 `https://shop.localhost`. Vite at the Laravel project root keeps its own
-`https://shop-vite.localhost` route and `public/hot` integration.
+`https://vite.shop.localhost` route and `public/hot` integration.
 
 Set framework-specific API URLs through `env:`:
 

@@ -253,7 +253,7 @@ func newOpenCommand(opts *Options) *cobra.Command {
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&service, "service", "app", "URL to open: app, mail, s3, vite or node")
+	cmd.Flags().StringVar(&service, "service", "app", "URL to open: app, mail, s3, or the Node framework (nuxt, next, vite; node also works)")
 	return cmd
 }
 

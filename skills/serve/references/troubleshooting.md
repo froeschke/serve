@@ -53,8 +53,8 @@ certificate expired or the host changed, `serve certs renew`.
 ## `.localhost` does not resolve
 
 Serve never edits `/etc/hosts`, Windows hosts, resolver configuration or DNS.
-Modern browsers resolve single-label `*.localhost` names to loopback. Nested
-names such as `mail.shop.localhost` are rejected by design.
+Modern browsers and resolvers resolve `*.localhost` names, including nested
+service hosts such as `mail.shop.localhost`, to loopback.
 
 For a command-line client that does not resolve it, use a client-specific
 option for diagnosis:
@@ -133,7 +133,7 @@ node:
 
 Standalone dev servers default to port `3000`; set `node.port` when the
 framework listens elsewhere. Vite at the Laravel root uses the separate
-`<slug>-vite` route and its managed `public/hot` integration.
+`vite.<slug>` route and its managed `public/hot` integration.
 
 ## Vite assets or HMR fail
 
@@ -142,7 +142,7 @@ serve logs node
 serve status --json
 ```
 
-Confirm `https://<slug>-vite.localhost` is reachable and that the project's Vite
+Confirm `https://vite.<slug>.localhost` is reachable and that the project's Vite
 config does not override `server.hmr` or `server.host` incompatibly. Serve
 injects `SERVE_VITE_*` variables and writes the managed `public/hot` file. Remove
 a stale `public/hot` only while the Node service is stopped; Serve removes its

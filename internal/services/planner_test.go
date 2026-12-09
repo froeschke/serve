@@ -217,10 +217,10 @@ func TestBuildPlanNestedFrontend(t *testing.T) {
 	if p.Node.PackageManager != "pnpm" {
 		t.Fatalf("package manager = %q", p.Node.PackageManager)
 	}
-	if p.Node.Port != 3000 || p.Node.Domain != "shop-node.localhost" {
+	if p.Node.Port != 3000 || p.Node.Domain != "next.shop.localhost" {
 		t.Fatalf("node port/domain = %d/%s", p.Node.Port, p.Node.Domain)
 	}
-	if got := p.URLs["node"]; got != "https://shop-node.localhost" {
+	if got := p.URLs["next"]; got != "https://next.shop.localhost" {
 		t.Fatalf("node URL = %q", got)
 	}
 	if _, ok := p.URLs["vite"]; ok {
@@ -233,7 +233,7 @@ func TestBuildPlanNestedFrontend(t *testing.T) {
 	if nodeSvc.WorkingDir != "/app/frontend" {
 		t.Errorf("working dir = %q", nodeSvc.WorkingDir)
 	}
-	if nodeSvc.Proxy == nil || nodeSvc.Proxy.Domain != "shop-node.localhost" || nodeSvc.Proxy.Port != 3000 {
+	if nodeSvc.Proxy == nil || nodeSvc.Proxy.Domain != "next.shop.localhost" || nodeSvc.Proxy.Port != 3000 {
 		t.Errorf("proxy = %+v", nodeSvc.Proxy)
 	}
 	if nodeSvc.Environment["PORT"] != "3000" || nodeSvc.Environment["HOST"] != "0.0.0.0" {
@@ -244,10 +244,40 @@ func TestBuildPlanNestedFrontend(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(data)
-	for _, want := range []string{"working_dir: /app/frontend", "Host(`shop-node.localhost`)"} {
+	for _, want := range []string{"working_dir: /app/frontend", "Host(`next.shop.localhost`)"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("rendered compose is missing %q", want)
 		}
+	}
+}
+
+func TestBuildPlanUsesFrameworkSubdomain(t *testing.T) {
+	opts := testOptions(t)
+	nuxtDir := filepath.Join(opts.Root, "nuxt")
+	if err := os.MkdirAll(nuxtDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	pkg := `{"scripts":{"dev":"nuxt dev"},"dependencies":{"nuxt":"^3.0.0","vite":"^6.0.0"}}`
+	if err := os.WriteFile(filepath.Join(nuxtDir, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.Config.Node.Directory = "nuxt"
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Node.Framework != "nuxt" || p.Node.Domain != "nuxt.shop.localhost" {
+		t.Fatalf("node plan = %+v", p.Node)
+	}
+	if got := p.URLs["nuxt"]; got != "https://nuxt.shop.localhost" {
+		t.Fatalf("nuxt URL = %q", got)
+	}
+	if p.Mailpit.Domain != "mail.shop.localhost" {
+		t.Fatalf("mailpit domain = %q", p.Mailpit.Domain)
+	}
+	if got := p.URLs["mail"]; got != "https://mail.shop.localhost" {
+		t.Fatalf("mail URL = %q", got)
 	}
 }
 
@@ -263,10 +293,10 @@ func TestBuildPlanExplicitRootDevServer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if p.Node.DevServer != "node" || p.Node.Domain != "shop-node.localhost" {
+	if p.Node.DevServer != "node" || p.Node.Domain != "next.shop.localhost" {
 		t.Fatalf("node plan = %+v", p.Node)
 	}
-	if got := p.URLs["node"]; got != "https://shop-node.localhost" {
+	if got := p.URLs["next"]; got != "https://next.shop.localhost" {
 		t.Fatalf("node URL = %q", got)
 	}
 }

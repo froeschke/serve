@@ -37,11 +37,10 @@ never mounted into containers.
 
 ## `.localhost` does not resolve
 
-Serve never edits hosts files. Modern browsers resolve names like
-`shop.localhost` to loopback. If a command-line client does not, use a
-client-specific resolve option (for example `curl --resolve`) rather than
-changing system DNS. Nested names such as `mail.shop.localhost` are rejected by
-design.
+Serve never edits hosts files. Modern browsers and resolvers resolve
+`shop.localhost` and nested names such as `mail.shop.localhost` to loopback. If
+a command-line client does not, use a client-specific resolve option (for
+example `curl --resolve`) rather than changing system DNS.
 
 ## The application shows a database error
 
@@ -86,11 +85,11 @@ node:
 
 `serve logs node` shows install and dev-server output. Standalone dev servers
 default to port `3000`; set `node.port` if the framework listens elsewhere.
-Vite at the Laravel project root uses the separate `<slug>-vite` route instead.
+Vite at the Laravel project root uses the separate `vite.<slug>` route instead.
 
 ## Vite assets or HMR fail
 
-Check `serve logs node` and confirm `https://<slug>-vite.localhost` is reachable.
+Check `serve logs node` and confirm `https://vite.<slug>.localhost` is reachable.
 Serve sets `SERVE_VITE_*` variables and writes the managed `public/hot` file. A
 custom Vite config that overrides `server.hmr` or `server.host` may need a
 project-specific change. Remove a stale `public/hot` only when the Node service

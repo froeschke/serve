@@ -73,7 +73,7 @@ workspace:
 If `package.json` has a `dev` script and `vite` is detected, Serve starts a
 Node container and injects a generated wrapper. The wrapper loads the project's
 Vite config, overrides only the HMR/bind settings needed for containers, and
-serves HMR over WSS at `https://<slug>-vite.localhost`. It writes the managed
+serves HMR over WSS at `https://vite.<slug>.localhost`. It writes the managed
 Laravel `public/hot` file while running and removes it when stopped.
 
 Custom Vite configs are honored. If a config cannot be wrapped, Serve prints a
@@ -90,7 +90,8 @@ a conventional `frontend/`, `client/`, `web/`, `app/`, `ui/` or `nuxt/`
 directory when the project root has no dev server of its own.
 
 The package's `dev` script runs with the detected package manager, receives
-`HOST=0.0.0.0` and `PORT`, and is proxied at `https://<slug>-node.localhost`.
+`HOST=0.0.0.0` and `PORT`, and is proxied at its framework subdomain, for
+example `https://nuxt.<slug>.localhost` or `https://next.<slug>.localhost`.
 Its HMR WebSocket uses the same HTTPS origin, so no generated wrapper or
 `public/hot` file is involved. The default port is `3000`; set `node.port` when
 the framework listens elsewhere.

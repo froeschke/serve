@@ -65,7 +65,7 @@ services:
 
 routing:
   https: auto                    # v1 is HTTPS-only
-  additional_domains: []         # reserved for future single-label routes
+  additional_domains: []         # reserved for future routes
 
 workspace:
   clone_data: auto
@@ -92,7 +92,9 @@ conventional nested frontend such as `frontend/` or `nuxt/` when the root has
 no dev server. `node.dev_server` overrides detection: `vite` uses Laravel's Vite
 integration, `node` runs the package's dev script as a standalone server, and
 `auto` picks based on the script and directory. Standalone dev servers are at
-`https://<slug>-node.localhost`; Vite at `https://<slug>-vite.localhost`.
+their framework subdomain, such as `https://nuxt.<slug>.localhost` or
+`https://next.<slug>.localhost` (`node.<slug>.localhost` when no framework is
+detected); Vite at `https://vite.<slug>.localhost`.
 
 Cloudflare quick tunnels are not configured in `serve.yaml`. Start one on demand
 with `serve tunnel [service]`; see [Networking](networking.md).

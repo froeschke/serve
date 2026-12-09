@@ -92,14 +92,16 @@ node:
 ```
 
 The package's own `dev` script runs with the detected package manager and is
-proxied at `https://<slug>-node.localhost`. Its lockfile and `package.json` are
-read from the configured directory, while Laravel keeps using the project root.
-HMR and WebSocket traffic use the same HTTPS origin. `HOST=0.0.0.0` and
+proxied at its framework subdomain, for example `https://nuxt.<slug>.localhost`
+or `https://next.<slug>.localhost` (falls back to `node.<slug>.localhost` when
+no framework is detected). Its lockfile and `package.json` are read from the
+configured directory, while Laravel keeps using the project root. HMR and
+WebSocket traffic use the same HTTPS origin. `HOST=0.0.0.0` and
 `PORT=<node.port>` are set for the dev process; use `node.port` when the
 framework does not listen on the generic default `3000`.
 
 Vite at the Laravel project root keeps its dedicated integration:
-`https://<slug>-vite.localhost` and the managed `public/hot` file. To expose a
+`https://vite.<slug>.localhost` and the managed `public/hot` file. To expose a
 root-level non-Vite dev server, set `node.dev_server: node`.
 
 Framework-specific settings such as API URLs belong in `env:`, which is
@@ -227,15 +229,18 @@ binary itself and loads its detailed references only when a task needs them.
 ## How routing works
 
 - The application is served at `https://<slug>.localhost`.
-- Mailpit is at `https://<slug>-mail.localhost`.
-- Vite HMR is at `https://<slug>-vite.localhost` (WebSocket over TLS).
-- A standalone Node frontend is at `https://<slug>-node.localhost` (HMR over
-  the same secure WebSocket origin).
-- The S3 emulator (Floci) is at `https://<slug>-s3.localhost`.
+- Mailpit is at `https://mail.<slug>.localhost`.
+- Vite HMR is at `https://vite.<slug>.localhost` (WebSocket over TLS).
+- A standalone Node frontend is at its framework subdomain, such as
+  `https://nuxt.<slug>.localhost` or `https://next.<slug>.localhost`, with HMR
+  over the same secure WebSocket origin.
+- The S3 emulator (Floci) is at `https://s3.<slug>.localhost`.
 - `serve tunnel` exposes a running service at a random
   `https://<words>.trycloudflare.com` URL.
-- Only single-label `*.localhost` domains are accepted. Serve never modifies
-  host DNS or `/etc/hosts`; `*.localhost` resolves to loopback by convention.
+- Service subdomains are nested under the project domain. Serve never modifies
+  host DNS or `/etc/hosts`; `.localhost` names resolve to loopback by
+  convention, and the shared certificate is extended with a per-project
+  wildcard when a project registers.
 - One global Traefik container owns ports 80 and 443 and joins the shared
   `serve-proxy` network. Project databases, Redis, SMTP and S3 are internal to
   each project network and are never published to the host unless
@@ -244,7 +249,10 @@ binary itself and loads its detailed references only when a task needs them.
 ## Certificates
 
 Serve prefers `mkcert` when it is installed. Otherwise it creates a local CA and
-a `*.localhost` leaf certificate under Serve's data directory. Run
+a leaf certificate covering `localhost`, `*.localhost` and one wildcard per
+registered project (`*.<slug>.localhost`) under Serve's data directory. The
+leaf is regenerated automatically when a new project is registered, so
+`mail.shop.localhost` and `nuxt.shop.localhost` are covered too. Run
 `serve certs trust` once to install the CA in the host trust store (this may
 prompt for your password). The CA private key is never mounted into containers.
 
@@ -381,7 +389,7 @@ SQLite projects snapshot the database file.
 ## Limitations
 
 - **Presigned S3 URLs.** Floci is reached through Traefik at
-  `https://<slug>-s3.localhost`, but presigned URLs are generated with the
+  `https://s3.<slug>.localhost`, but presigned URLs are generated with the
   endpoint the application sees (`http://floci:4566`). Browsers cannot resolve
   the internal hostname, so direct browser uploads to presigned URLs fail.
   Use server-side uploads, or point `AWS_URL` at a host that resolves to the

@@ -66,7 +66,7 @@ services:
 
 routing:
   https: auto                    # v1 is HTTPS-only; false is ignored with a warning
-  additional_domains: []         # reserved for future single-label routes
+  additional_domains: []         # reserved for future routes
 
 workspace:
   clone_data: auto
@@ -168,7 +168,7 @@ empty.
 ## Mailpit
 
 Mailpit is on by default. SMTP listens internally on `1025`; the UI is
-`https://<slug>-mail.localhost`. Serve injects SMTP settings at runtime without
+`https://mail.<slug>.localhost`. Serve injects SMTP settings at runtime without
 rewriting `.env`. Each environment has its own Mailpit database.
 
 ## Floci (S3)
@@ -184,7 +184,7 @@ AWS_BUCKET=<slug>-local
 AWS_ENDPOINT=http://floci:4566
 AWS_ENDPOINT_URL=http://floci:4566
 AWS_USE_PATH_STYLE_ENDPOINT=true
-AWS_URL=https://<slug>-s3.localhost
+AWS_URL=https://s3.<slug>.localhost
 ```
 
 Plain object URLs through `AWS_URL` work. Presigned URLs are signed for the
@@ -218,10 +218,12 @@ project root and must contain `package.json`. When omitted, Serve uses the root
 
 `node.dev_server`:
 
-- `vite` — Laravel's Vite integration at `https://<slug>-vite.localhost`; Serve
+- `vite` — Laravel's Vite integration at `https://vite.<slug>.localhost`; Serve
   manages the `public/hot` file and WSS HMR.
-- `node` — run the package's `dev` script as a standalone server at
-  `https://<slug>-node.localhost`; `HOST=0.0.0.0` and `PORT` are injected.
+- `node` — run the package's `dev` script as a standalone server at its
+  framework subdomain, such as `https://nuxt.<slug>.localhost` (or
+  `node.<slug>.localhost` when no framework is detected); `HOST=0.0.0.0` and
+  `PORT` are injected.
 - `auto` — detect from the script and directory.
 
 Standalone servers default to port `3000`; set `node.port` when the framework

@@ -60,7 +60,7 @@ not planned; check `serve plan` rather than assuming.
 | `serve npm [--] <args...>` | `npm` in the project Node image, or a standalone Node image outside a project. Always `npm`, never pnpm/Yarn. |
 | `serve exec [--service <id>] -- <command>` | Arbitrary command in a container. Defaults to `php`. Add `--no-tty` for non-interactive shells. |
 | `serve shell [--service <id>]` | Interactive shell. Defaults to `php`. |
-| `serve open [path] [--service app\|mail\|s3\|vite\|node]` | Open a routed URL. |
+| `serve open [path] [--service app\|mail\|s3\|<framework>\|vite\|node]` | Open a routed URL. The Node framework is `nuxt`, `next`, `sveltekit`, ...; `node` falls back to it. |
 | `serve db connect [path]` | Interactive database client; SQLite projects report the file path instead. |
 
 Examples:
