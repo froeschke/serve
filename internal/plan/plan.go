@@ -38,6 +38,7 @@ type Healthcheck struct {
 	Timeout     string   `json:"timeout" yaml:"timeout"`
 	Retries     int      `json:"retries" yaml:"retries"`
 	StartPeriod string   `json:"startPeriod,omitempty" yaml:"startPeriod,omitempty"`
+	Disable     bool     `json:"disable,omitempty" yaml:"disable,omitempty"`
 }
 
 type VolumePlan struct {

@@ -55,6 +55,7 @@ type Healthcheck struct {
 	Timeout     string   `yaml:"timeout,omitempty"`
 	Retries     int      `yaml:"retries,omitempty"`
 	StartPeriod string   `yaml:"start_period,omitempty"`
+	Disable     bool     `yaml:"disable,omitempty"`
 }
 
 type Network struct {

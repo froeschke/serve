@@ -157,7 +157,7 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 
 func (a *App) waitReady(ctx context.Context, c *Context) error {
 	for _, svc := range c.Plan.Services {
-		if svc.Healthcheck == nil || svc.Restart == "no" {
+		if svc.Healthcheck == nil || svc.Healthcheck.Disable || svc.Restart == "no" {
 			continue
 		}
 		timeout := 120 * time.Second

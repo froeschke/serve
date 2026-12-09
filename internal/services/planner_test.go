@@ -187,6 +187,17 @@ func TestBuildPlanSQLiteAndQueue(t *testing.T) {
 	if !p.HasService("queue") {
 		t.Fatal("missing queue worker")
 	}
+	queue := p.Service("queue")
+	if queue.Healthcheck == nil || !queue.Healthcheck.Disable {
+		t.Fatalf("queue worker must disable the inherited php-fpm healthcheck: %+v", queue.Healthcheck)
+	}
+	if !p.HasService("scheduler") {
+		t.Fatal("missing scheduler")
+	}
+	scheduler := p.Service("scheduler")
+	if scheduler.Healthcheck == nil || !scheduler.Healthcheck.Disable {
+		t.Fatalf("scheduler must disable the inherited php-fpm healthcheck: %+v", scheduler.Healthcheck)
+	}
 	if p.Environment["DB_DATABASE"] != "/app/database/database.sqlite" {
 		t.Fatalf("DB_DATABASE = %q", p.Environment["DB_DATABASE"])
 	}
