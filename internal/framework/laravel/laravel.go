@@ -114,7 +114,7 @@ func (a *Adapter) Inspect(ctx context.Context, root string, files framework.Proj
 		req.Queue.Connection = "sync"
 	}
 	if req.Queue.Async && req.Queue.Connection != "sync" {
-		req.Queue.Command = "php artisan queue:work --sleep=1 --tries=1"
+		req.Queue.Command = "php artisan queue:listen --sleep=1 --tries=1"
 	}
 	if req.Queue.Horizon && req.Queue.Async {
 		req.Queue.Command = "php artisan horizon"

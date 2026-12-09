@@ -500,7 +500,7 @@ func planQueue(opts Options) (plan.QueuePlan, error) {
 		command = opts.Config.Services.Queue.Command
 	}
 	if command == "" {
-		command = "php artisan queue:work --sleep=1 --tries=1"
+		command = "php artisan queue:listen --sleep=1 --tries=1"
 	}
 	parts, err := splitCommand(command)
 	if err != nil {
