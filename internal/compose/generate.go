@@ -49,7 +49,7 @@ func FromPlan(p *plan.RuntimePlan) (*File, error) {
 			svc.DependsOn = map[string]*DependsOn{}
 			for _, dep := range sp.DependsOn {
 				condition := "service_started"
-				if target := p.Service(dep); target != nil && target.Healthcheck != nil {
+				if target := p.Service(dep); target != nil && target.Healthcheck != nil && !target.Healthcheck.Disable {
 					condition = "service_healthy"
 				}
 				svc.DependsOn[dep] = &DependsOn{Condition: condition}
@@ -78,6 +78,7 @@ func FromPlan(p *plan.RuntimePlan) (*File, error) {
 				Timeout:     sp.Healthcheck.Timeout,
 				Retries:     sp.Healthcheck.Retries,
 				StartPeriod: sp.Healthcheck.StartPeriod,
+				Disable:     sp.Healthcheck.Disable,
 			}
 		}
 		if len(sp.Networks) > 0 {

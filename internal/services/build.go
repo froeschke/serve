@@ -126,6 +126,10 @@ func buildServices(opts Options, p *plan.RuntimePlan) []plan.ServicePlan {
 				StopGrace:   "30s",
 				Networks:    []string{"default"},
 				Labels:      labels(nil),
+				// The PHP image inherits a php-fpm healthcheck from its base
+				// image. Queue workers do not run php-fpm, so running that
+				// check would always mark them unhealthy.
+				Healthcheck: &plan.Healthcheck{Disable: true},
 			})
 		}
 	}
@@ -144,6 +148,9 @@ func buildServices(opts Options, p *plan.RuntimePlan) []plan.ServicePlan {
 			StopGrace:   "30s",
 			Networks:    []string{"default"},
 			Labels:      labels(nil),
+			// Same as the queue worker: disable the inherited php-fpm
+			// healthcheck that the PHP base image defines.
+			Healthcheck: &plan.Healthcheck{Disable: true},
 		})
 	}
 	if p.Node.Enabled {
