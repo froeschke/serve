@@ -11,6 +11,7 @@ import (
 	"github.com/froeschke/serve/internal/config"
 	"github.com/froeschke/serve/internal/framework"
 	"github.com/froeschke/serve/internal/framework/laravel"
+	nodeframework "github.com/froeschke/serve/internal/framework/node"
 	"github.com/froeschke/serve/internal/git"
 	"github.com/froeschke/serve/internal/plan"
 	"github.com/froeschke/serve/internal/project"
@@ -306,7 +307,7 @@ func (a *App) buildContext(ctx context.Context, canonical string, cfg config.Pro
 	if err != nil {
 		return nil, err
 	}
-	registry := framework.NewRegistry(laravel.New())
+	registry := framework.NewRegistry(laravel.New(), nodeframework.New())
 	var adapter framework.FrameworkAdapter
 	if cfg.Framework != "" {
 		found, ok := registry.ByID(cfg.Framework)
@@ -318,7 +319,12 @@ func (a *App) buildContext(ctx context.Context, canonical string, cfg config.Pro
 			return nil, err
 		}
 		if !okDetect {
-			return nil, fmt.Errorf("framework: %s was requested but %s does not look like a Laravel application (missing artisan or laravel/framework)", cfg.Framework, canonical)
+			switch found.ID() {
+			case nodeframework.ID:
+				return nil, fmt.Errorf("framework: node was requested but %s does not look like a standalone Node frontend (package.json with a dev-server script at the root)", canonical)
+			default:
+				return nil, fmt.Errorf("framework: %s was requested but %s does not look like a Laravel application (missing artisan or laravel/framework)", cfg.Framework, canonical)
+			}
 		}
 		adapter = found
 	} else {

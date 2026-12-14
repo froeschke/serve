@@ -114,6 +114,31 @@ env:
   NUXT_PUBLIC_API_BASE: https://shop.localhost
 ```
 
+### Node-only frontends as their own project
+
+A repository that is only a Node frontend — no Laravel beside it — can be its
+own Serve project. Serve detects a root `package.json` with a dev-server
+script (Nuxt, Next, SvelteKit, Remix, Astro, Angular, Gatsby) and plans a
+single-service stack: the dev server answers the project domain directly, so
+Nuxt lives at `https://<project>.localhost` without a framework subdomain.
+
+```sh
+cd ~/Workspaces/my-project/shop-frontend
+serve up
+```
+
+`serve.yaml` is optional. Set `framework: node` for an unusual layout, and use
+`env:` for API URLs. There is no PHP, database, Redis, mail or S3 service, and
+Laravel-only settings (`php.*`, `services.database`, and similar) are rejected
+at planning time instead of being ignored.
+
+```yaml
+version: 1
+framework: node
+env:
+  API_URL: https://shop.localhost/api
+```
+
 ## Cloudflare quick tunnels
 
 Start a temporary public `*.trycloudflare.com` URL without a Cloudflare account
@@ -235,7 +260,9 @@ binary itself and loads its detailed references only when a task needs them.
 - Vite HMR is at `https://vite.<slug>.localhost` (WebSocket over TLS).
 - A standalone Node frontend is at its framework subdomain, such as
   `https://nuxt.<slug>.localhost` or `https://next.<slug>.localhost`, with HMR
-  over the same secure WebSocket origin.
+  over the same secure WebSocket origin. In a Node-only project
+  (`framework: node`) the dev server answers `https://<slug>.localhost`
+  directly.
 - The S3 emulator (Floci) is at `https://s3.<slug>.localhost`.
 - `serve tunnel` exposes a running service at a random
   `https://<words>.trycloudflare.com` URL.
@@ -289,7 +316,7 @@ version: 1
 # Optional overrides
 name: shop                       # used for the default domain
 domain: shop.localhost           # must be a single label under .localhost
-framework: laravel
+framework: laravel               # laravel | node (standalone frontend repo)
 
 php:
   version: "8.3"                 # otherwise resolved from Composer

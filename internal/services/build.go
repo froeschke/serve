@@ -154,7 +154,7 @@ func buildServices(opts Options, p *plan.RuntimePlan) []plan.ServicePlan {
 		})
 	}
 	if p.Node.Enabled {
-		services = append(services, nodeService(opts, p, labels, user))
+		services = append(services, nodeService(opts, p, labels, user, true))
 	}
 	return services
 }
@@ -321,7 +321,7 @@ exit 1`
 	}
 }
 
-func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]string) map[string]string, user string) plan.ServicePlan {
+func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]string) map[string]string, user string, withWeb bool) plan.ServicePlan {
 	image, _ := NodeImage(p.Node.Version)
 	env := copyMap(p.Environment)
 	env["HOME"] = "/tmp"
@@ -397,7 +397,9 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 		Networks:    []string{"default", "serve-proxy"},
 		Labels:      labels(nil),
 	}
-	if p.Node.DevServer == node.DevServerNode {
+	// The Laravel stack starts the dev server only alongside nginx, so order
+	// it after web. A standalone node project has no web service.
+	if p.Node.DevServer == node.DevServerNode && withWeb {
 		svc.DependsOn = []string{"web"}
 	}
 	if p.Node.DevServer != "" {

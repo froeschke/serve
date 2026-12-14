@@ -337,8 +337,8 @@ var (
 )
 
 func (c *Project) Validate(root string) error {
-	if c.Framework != "" && c.Framework != "laravel" {
-		return fmt.Errorf("unsupported framework %q (supported: laravel)", c.Framework)
+	if c.Framework != "" && c.Framework != "laravel" && c.Framework != "node" {
+		return fmt.Errorf("unsupported framework %q (supported: laravel, node)", c.Framework)
 	}
 	if c.Name != "" && strings.ContainsAny(c.Name, "/\\") {
 		return fmt.Errorf("name must not contain path separators")

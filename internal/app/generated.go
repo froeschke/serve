@@ -24,29 +24,31 @@ func writePHPDockerfile(c *Context) error {
 }
 
 func writeSupportFiles(c *Context) error {
-	if err := state.WriteFileAtomic(c.Plan.Generated["php-ini"], []byte(assets.Read("php/php.ini")), 0o600); err != nil {
-		return err
-	}
-
-	tmpl, err := template.New("www.conf").Parse(assets.Read("php/www.conf.tmpl"))
-	if err != nil {
-		return fmt.Errorf("parse embedded www.conf template: %w", err)
-	}
-	var fpm bytes.Buffer
-	if err := tmpl.Execute(&fpm, struct{ UID, GID int }{c.Plan.UID, c.Plan.GID}); err != nil {
-		return fmt.Errorf("render www.conf: %w", err)
-	}
-	if err := state.WriteFileAtomic(c.Plan.Generated["fpm-conf"], fpm.Bytes(), 0o600); err != nil {
-		return err
-	}
-
-	if err := state.WriteFileAtomic(c.Plan.Generated["nginx-conf"], []byte(assets.Read("nginx/default.conf")), 0o600); err != nil {
-		return err
-	}
-
-	if c.Plan.Database.Pgvector {
-		if err := state.WriteFileAtomic(c.Plan.Generated["pgvector-init"], []byte(services.PgvectorInitSQL), 0o600); err != nil {
+	if c.Plan.HasService("php") {
+		if err := state.WriteFileAtomic(c.Plan.Generated["php-ini"], []byte(assets.Read("php/php.ini")), 0o600); err != nil {
 			return err
+		}
+
+		tmpl, err := template.New("www.conf").Parse(assets.Read("php/www.conf.tmpl"))
+		if err != nil {
+			return fmt.Errorf("parse embedded www.conf template: %w", err)
+		}
+		var fpm bytes.Buffer
+		if err := tmpl.Execute(&fpm, struct{ UID, GID int }{c.Plan.UID, c.Plan.GID}); err != nil {
+			return fmt.Errorf("render www.conf: %w", err)
+		}
+		if err := state.WriteFileAtomic(c.Plan.Generated["fpm-conf"], fpm.Bytes(), 0o600); err != nil {
+			return err
+		}
+
+		if err := state.WriteFileAtomic(c.Plan.Generated["nginx-conf"], []byte(assets.Read("nginx/default.conf")), 0o600); err != nil {
+			return err
+		}
+
+		if c.Plan.Database.Pgvector {
+			if err := state.WriteFileAtomic(c.Plan.Generated["pgvector-init"], []byte(services.PgvectorInitSQL), 0o600); err != nil {
+				return err
+			}
 		}
 	}
 

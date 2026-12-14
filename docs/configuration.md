@@ -25,7 +25,7 @@ version: 1
 
 name: shop                       # influences the default domain
 domain: shop.localhost           # exactly one label under .localhost
-framework: laravel
+framework: laravel               # laravel | node (standalone Node frontend repo)
 
 php:
   version: "8.3"                 # otherwise resolved from Composer
