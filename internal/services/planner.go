@@ -58,6 +58,9 @@ func BuildPlan(opts Options) (*plan.RuntimePlan, error) {
 	if p.Domain == "" {
 		p.Domain = p.Slug + ".localhost"
 	}
+	if p.Framework != "laravel" {
+		return buildNodeProject(opts, p)
+	}
 
 	phpMinor, err := resolvePHP(opts.Config, opts.Global, opts.Requirements.PHPConstraints)
 	if err != nil {
@@ -217,6 +220,95 @@ func BuildPlan(opts Options) (*plan.RuntimePlan, error) {
 		return nil, err
 	}
 	return p, nil
+}
+
+func buildNodeProject(opts Options, p *plan.RuntimePlan) (*plan.RuntimePlan, error) {
+	if err := rejectNodeOverrides(opts.Config); err != nil {
+		return nil, err
+	}
+	nodePlan, err := planNode(opts)
+	if err != nil {
+		return nil, err
+	}
+	if !nodePlan.Enabled || nodePlan.DevServer == "" {
+		return nil, fmt.Errorf("a node project runs its package.json dev script, but no dev server was detected; add a dev script or remove node.enabled from serve.yaml")
+	}
+	p.Node = nodePlan
+	p.Node.Domain = p.Domain
+
+	env := copyMap(opts.BaseEnv)
+	for k, v := range opts.Config.Env {
+		env[k] = v
+	}
+	p.Environment = env
+
+	p.URLs["app"] = "https://" + p.Domain
+	if opts.Config.Routing.HTTPS == config.False {
+		p.Diagnostics = append(p.Diagnostics, plan.Diagnostic{
+			Level:   plan.LevelWarn,
+			Code:    "https-required",
+			Message: "Serve v1 always serves projects over trusted HTTPS; routing.https=false is ignored",
+		})
+	}
+
+	projectDir := opts.Paths.ProjectDir(opts.ProjectID)
+	p.ComposePath = filepath.Join(projectDir, "compose.yaml")
+
+	p.Services = buildNodeProjectServices(opts, p)
+
+	if err := validatePlan(p); err != nil {
+		return nil, err
+	}
+	return p, nil
+}
+
+// rejectNodeOverrides fails planning instead of silently ignoring Laravel-only
+// settings on a node project.
+func rejectNodeOverrides(cfg config.Project) error {
+	php := []string{}
+	if cfg.PHP.Version != "" {
+		php = append(php, "php.version")
+	}
+	if len(cfg.PHP.Extensions) > 0 {
+		php = append(php, "php.extensions")
+	}
+	if cfg.PHP.Dockerfile != "" {
+		php = append(php, "php.dockerfile")
+	}
+	if len(php) > 0 {
+		return fmt.Errorf("%s apply to Laravel projects only; remove them from a node project's serve.yaml", strings.Join(php, ", "))
+	}
+	db := cfg.Services.Database
+	if db.Driver != "" || db.Version != "" || db.Database != "" || db.ExposePort || db.Pgvector == config.True {
+		return fmt.Errorf("services.database is not planned for node projects (only the dev server runs); remove it from serve.yaml")
+	}
+	for name, enabled := range map[string]config.Toggle{
+		"services.redis.enabled":     cfg.Services.Redis.Enabled,
+		"services.mailpit.enabled":   cfg.Services.Mailpit.Enabled,
+		"services.floci.enabled":     cfg.Services.Floci.Enabled,
+		"services.queue.enabled":     cfg.Services.Queue.Enabled,
+		"services.scheduler.enabled": cfg.Services.Scheduler.Enabled,
+	} {
+		if enabled == config.True {
+			return fmt.Errorf("%s is not planned for node projects (only the dev server runs); remove it from serve.yaml", name)
+		}
+	}
+	if cfg.Node.DevServer == "vite" {
+		return fmt.Errorf("node.dev_server: vite is Laravel's Vite integration; a node project always runs its own dev script")
+	}
+	return nil
+}
+
+func buildNodeProjectServices(opts Options, p *plan.RuntimePlan) []plan.ServicePlan {
+	labels := func(extra map[string]string) map[string]string {
+		out := map[string]string{"dev.serve.managed": "true", "dev.serve.project": p.ProjectID}
+		for k, v := range extra {
+			out[k] = v
+		}
+		return out
+	}
+	user := fmt.Sprintf("%d:%d", opts.UID, opts.GID)
+	return []plan.ServicePlan{nodeService(opts, p, labels, user, false)}
 }
 
 func validatePlan(p *plan.RuntimePlan) error {
@@ -402,10 +494,10 @@ func planNode(opts Options) (plan.NodePlan, error) {
 
 	switch opts.Config.Node.DevServer {
 	case "", "auto":
-		// At the project root, non-Vite dev scripts keep their previous
-		// background-only behavior unless node.dev_server: node is explicit.
-		// Nested packages are served as whatever their script/dev server is.
-		if dir == "" && det.DevServer == node.DevServerNode {
+		// At the project root of a Laravel project, non-Vite dev scripts keep
+		// their background-only behavior unless node.dev_server: node is
+		// explicit. Node projects always plan their dev script.
+		if dir == "" && det.DevServer == node.DevServerNode && opts.Requirements.Framework == "laravel" {
 			det.DevServer = ""
 		}
 	case node.DevServerVite:

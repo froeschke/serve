@@ -26,7 +26,7 @@ version: 1
 
 name: shop                       # influences the default domain
 domain: shop.localhost           # exactly one label under .localhost
-framework: laravel
+framework: laravel               # laravel | node (standalone frontend repo)
 
 php:
   version: "8.3"                 # otherwise resolved from Composer constraints
@@ -234,6 +234,12 @@ env:
   NUXT_API_BASE: http://web
   NUXT_PUBLIC_API_BASE: https://shop.localhost
 ```
+
+A repository that is only a Node frontend (no Laravel beside it) can be its own
+Serve project: `framework: node` with a root `package.json` dev script plans a
+single-service stack whose dev server answers `https://<slug>.localhost`
+directly. PHP and managed-service settings (`php.*`, `services.database`,
+`services.redis`, ...) are rejected for node projects.
 
 `serve npm` always invokes `npm`. For pnpm or Yarn:
 

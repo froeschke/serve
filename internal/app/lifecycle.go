@@ -82,9 +82,11 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 		return nil, fmt.Errorf("generated Compose file is invalid: %w", err)
 	}
 
-	a.UI.Step("Building the PHP image")
-	if err := a.Docker.ComposeBuild(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), "php"); err != nil {
-		return nil, fmt.Errorf("build the PHP image: %w", err)
+	if c.Plan.HasService("php") {
+		a.UI.Step("Building the PHP image")
+		if err := a.Docker.ComposeBuild(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), "php"); err != nil {
+			return nil, fmt.Errorf("build the PHP image: %w", err)
+		}
 	}
 	if err := a.bootstrapProject(ctx, c); err != nil {
 		return nil, err

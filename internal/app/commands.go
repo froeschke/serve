@@ -73,21 +73,34 @@ func (a *App) WhyConfig(ctx context.Context, target string) ([]Explanation, erro
 	if c.Plan.Database.Remote {
 		dbValue += " (remote)"
 	}
-	return []Explanation{
-		{Key: "framework", Value: c.Plan.Framework, Source: "artisan + composer.json"},
+	explanations := []Explanation{
+		{Key: "framework", Value: c.Plan.Framework, Source: frameworkSource(c.Plan.Framework)},
 		{Key: "project", Value: c.Plan.ProjectID, Source: c.Canonical},
 		{Key: "domain", Value: c.Plan.Domain, Source: source},
-		{Key: "php", Value: c.Plan.PHP.Version, Source: phpVersionSource(c.Config, source)},
-		{Key: "php.extensions", Value: strings.Join(c.Plan.PHP.Extensions, ", "), Source: "composer ext-* + Laravel defaults + serve.yaml"},
-		{Key: "database", Value: dbValue, Source: databaseSource(c.Config, source)},
-		{Key: "redis", Value: enabledWord(c.Plan.Redis.Enabled), Source: strings.Join(c.Plan.Redis.Reasons, "; ")},
-		{Key: "mailpit", Value: enabledWord(c.Plan.Mailpit.Enabled), Source: source},
-		{Key: "floci", Value: enabledWord(c.Plan.Floci.Enabled), Source: source},
-		{Key: "queue", Value: enabledWord(c.Plan.Queue.Enabled), Source: c.Plan.Queue.Driver},
-		{Key: "scheduler", Value: enabledWord(c.Plan.Scheduler.Enabled), Source: "Laravel"},
-		{Key: "node", Value: enabledWord(c.Plan.Node.Enabled), Source: c.Plan.Node.PackageManager},
-		{Key: "compose.files", Value: strings.Join(a.composeFiles(c), ", "), Source: "generated + serve.yaml"},
-	}, nil
+	}
+	if c.Plan.Framework == "laravel" {
+		explanations = append(explanations,
+			Explanation{Key: "php", Value: c.Plan.PHP.Version, Source: phpVersionSource(c.Config, source)},
+			Explanation{Key: "php.extensions", Value: strings.Join(c.Plan.PHP.Extensions, ", "), Source: "composer ext-* + Laravel defaults + serve.yaml"},
+			Explanation{Key: "queue", Value: enabledWord(c.Plan.Queue.Enabled), Source: c.Plan.Queue.Driver},
+			Explanation{Key: "scheduler", Value: enabledWord(c.Plan.Scheduler.Enabled), Source: "Laravel"},
+		)
+	}
+	return append(explanations,
+		Explanation{Key: "database", Value: dbValue, Source: databaseSource(c.Config, source)},
+		Explanation{Key: "redis", Value: enabledWord(c.Plan.Redis.Enabled), Source: strings.Join(c.Plan.Redis.Reasons, "; ")},
+		Explanation{Key: "mailpit", Value: enabledWord(c.Plan.Mailpit.Enabled), Source: source},
+		Explanation{Key: "floci", Value: enabledWord(c.Plan.Floci.Enabled), Source: source},
+		Explanation{Key: "node", Value: enabledWord(c.Plan.Node.Enabled), Source: c.Plan.Node.PackageManager},
+		Explanation{Key: "compose.files", Value: strings.Join(a.composeFiles(c), ", "), Source: "generated + serve.yaml"},
+	), nil
+}
+
+func frameworkSource(framework string) string {
+	if framework == "node" {
+		return "package.json dev script"
+	}
+	return "artisan + composer.json"
 }
 
 func phpVersionSource(cfg config.Project, source string) string {

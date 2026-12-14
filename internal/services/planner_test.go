@@ -9,6 +9,7 @@ import (
 	"github.com/froeschke/serve/internal/compose"
 	"github.com/froeschke/serve/internal/config"
 	"github.com/froeschke/serve/internal/framework"
+	"github.com/froeschke/serve/internal/node"
 	"github.com/froeschke/serve/internal/services"
 	"github.com/froeschke/serve/internal/state"
 )
@@ -56,6 +57,49 @@ func testOptions(t *testing.T) services.Options {
 			Queue:         framework.QueueRequirement{Connection: "redis", Async: true},
 			Scheduler:     true,
 			PHPExtensions: []string{"ext-redis"},
+		},
+	}
+}
+
+func testNodeProjectOptions(t *testing.T) services.Options {
+	t.Helper()
+	root := t.TempDir()
+	pkg := `{"scripts":{"dev":"nuxt dev"},"dependencies":{"nuxt":"^4.2.2","vite":"^6.0.0"},"packageManager":"pnpm@10.4.1"}`
+	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(pkg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "pnpm-lock.yaml"), []byte("lockfileVersion: '9.0'\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	paths := state.Paths{
+		ConfigDir: filepath.Join(root, ".serve", "config"),
+		DataDir:   filepath.Join(root, ".serve", "data"),
+		StateDir:  filepath.Join(root, ".serve", "state"),
+	}
+	return services.Options{
+		Root:        root,
+		ProjectID:   "serve-shop-frontend-abc123",
+		Slug:        "shop-frontend",
+		Domain:      "shop-frontend.localhost",
+		Primary:     true,
+		Config:      config.DefaultProject(),
+		Paths:       paths,
+		UID:         501,
+		GID:         20,
+		BaseEnv:     map[string]string{},
+		AllowRemote: false,
+		Requirements: framework.Requirements{
+			Framework: "node",
+			Node: node.Detection{
+				Present:        true,
+				Script:         "dev",
+				HasScript:      true,
+				DevServer:      node.DevServerNode,
+				Framework:      "nuxt",
+				PackageManager: "pnpm",
+				Version:        "22",
+				VersionSource:  "serve default",
+			},
 		},
 	}
 }
@@ -289,6 +333,118 @@ func TestBuildPlanUsesFrameworkSubdomain(t *testing.T) {
 	}
 	if got := p.URLs["mail"]; got != "https://mail.shop.localhost" {
 		t.Fatalf("mail URL = %q", got)
+	}
+}
+
+func TestBuildPlanNodeProject(t *testing.T) {
+	opts := testNodeProjectOptions(t)
+	if err := os.WriteFile(filepath.Join(opts.Root, ".env.example"), []byte("API_URL=http://localhost:3000/api\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts.Config.Env = map[string]string{"API_URL": "https://shop.localhost/api"}
+	opts.BaseEnv = map[string]string{"API_URL": "http://localhost:3000/api"}
+
+	p, err := services.BuildPlan(opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.Framework != "node" {
+		t.Fatalf("framework = %q", p.Framework)
+	}
+	if len(p.Services) != 1 || p.Service("node") == nil {
+		t.Fatalf("services = %+v", p.Services)
+	}
+	if p.HasService("php") || p.HasService("web") || p.HasService("db") {
+		t.Fatal("a node project must not plan PHP-side services")
+	}
+	if p.Mailpit.Enabled || p.Redis.Enabled || p.Queue.Enabled || p.Scheduler.Enabled || p.Floci.Enabled {
+		t.Fatal("node projects run no managed services by default")
+	}
+	if p.Node.Domain != "shop-frontend.localhost" {
+		t.Fatalf("node domain = %q", p.Node.Domain)
+	}
+	if got := p.URLs["app"]; got != "https://shop-frontend.localhost" {
+		t.Fatalf("app URL = %q", got)
+	}
+	if got := p.Environment["API_URL"]; got != "https://shop.localhost/api" {
+		t.Fatalf("serve.yaml env must override the base .env value, got %q", got)
+	}
+
+	nodeSvc := p.Service("node")
+	if nodeSvc.WorkingDir != "/app" {
+		t.Errorf("working dir = %q", nodeSvc.WorkingDir)
+	}
+	if len(nodeSvc.DependsOn) != 0 {
+		t.Errorf("node service must not depend on web: %v", nodeSvc.DependsOn)
+	}
+	if nodeSvc.Proxy == nil || nodeSvc.Proxy.Domain != "shop-frontend.localhost" || nodeSvc.Proxy.Port != 3000 {
+		t.Errorf("proxy = %+v", nodeSvc.Proxy)
+	}
+	if nodeSvc.Environment["PORT"] != "3000" || nodeSvc.Environment["HOST"] != "0.0.0.0" {
+		t.Errorf("node environment = %v", nodeSvc.Environment)
+	}
+	if _, ok := p.Generated["php-dockerfile"]; ok {
+		t.Error("node projects generate no PHP Dockerfile")
+	}
+
+	data, err := compose.RenderProject(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(data)
+	for _, want := range []string{"Host(`shop-frontend.localhost`)", "corepack pnpm run dev"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("rendered compose is missing %q", want)
+		}
+	}
+	for _, unwanted := range []string{"serversideup/php", "php-ini"} {
+		if strings.Contains(text, unwanted) {
+			t.Errorf("rendered compose must not contain %q", unwanted)
+		}
+	}
+}
+
+func TestBuildPlanNodeProjectRejectsLaravelOverrides(t *testing.T) {
+	cases := []struct {
+		name string
+		mut  func(opts *services.Options)
+		want string
+	}{
+		{"php version", func(o *services.Options) { o.Config.PHP.Version = "8.3" }, "apply to Laravel projects only"},
+		{"php extensions", func(o *services.Options) { o.Config.PHP.Extensions = []string{"imagick"} }, "apply to Laravel projects only"},
+		{"database driver", func(o *services.Options) { o.Config.Services.Database.Driver = "postgres" }, "services.database"},
+		{"redis", func(o *services.Options) { o.Config.Services.Redis.Enabled = config.True }, "services.redis.enabled"},
+		{"mailpit", func(o *services.Options) { o.Config.Services.Mailpit.Enabled = config.True }, "services.mailpit.enabled"},
+		{"vite dev server", func(o *services.Options) { o.Config.Node.DevServer = "vite" }, "Laravel's Vite integration"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			opts := testNodeProjectOptions(t)
+			tc.mut(&opts)
+			_, err := services.BuildPlan(opts)
+			if err == nil {
+				t.Fatalf("expected an error mentioning %q", tc.want)
+			}
+			if !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want it to mention %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestBuildPlanNodeProjectNeedsDevServer(t *testing.T) {
+	opts := testNodeProjectOptions(t)
+	if err := os.Remove(filepath.Join(opts.Root, "package.json")); err != nil {
+		t.Fatal(err)
+	}
+	opts.Requirements.Node = node.Detection{}
+
+	_, err := services.BuildPlan(opts)
+	if err == nil {
+		t.Fatal("expected an error for a node project without a dev server")
+	}
+	if !strings.Contains(err.Error(), "dev script") {
+		t.Fatalf("error = %v", err)
 	}
 }
 

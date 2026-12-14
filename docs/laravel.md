@@ -89,6 +89,12 @@ lockfile and dev process use that directory. Without a setting, Serve looks for
 a conventional `frontend/`, `client/`, `web/`, `app/`, `ui/` or `nuxt/`
 directory when the project root has no dev server of its own.
 
+A repository that contains only the Node frontend — the Laravel API lives in a
+separate repository — can be its own Serve project instead: Serve detects a
+root `package.json` with a dev-server script and plans a single-service stack
+at `framework: node`. See [README](../README.md#node-only-frontends-as-their-own-project)
+for the setup.
+
 The package's `dev` script runs with the detected package manager, receives
 `HOST=0.0.0.0` and `PORT`, and is proxied at its framework subdomain, for
 example `https://nuxt.<slug>.localhost` or `https://next.<slug>.localhost`.
