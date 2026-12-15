@@ -34,6 +34,7 @@ type Environment struct {
 	ID                  string            `json:"id"`
 	RepositoryID        string            `json:"repositoryId,omitempty"`
 	WorkspaceID         string            `json:"workspaceId,omitempty"`
+	GroupWorkspaceID    string            `json:"groupWorkspaceId,omitempty"`
 	Name                string            `json:"name"`
 	Slug                string            `json:"slug,omitempty"`
 	Root                string            `json:"root"`
@@ -68,19 +69,46 @@ type Repository struct {
 	CreatedAt            time.Time `json:"createdAt"`
 }
 
+// Group is a local-only set of primary projects. Membership references
+// primary environment IDs and is never written to project configuration or Git.
+type Group struct {
+	ID        string    `json:"id"`
+	Name      string    `json:"name"`
+	Slug      string    `json:"slug"`
+	Members   []string  `json:"members"`
+	CreatedAt time.Time `json:"createdAt"`
+	UpdatedAt time.Time `json:"updatedAt"`
+}
+
+// GroupWorkspace links corresponding worktree environments across the
+// projects in a group. Keys are primary environment IDs and values are the
+// workspace environment IDs created for that member.
+type GroupWorkspace struct {
+	ID        string            `json:"id"`
+	GroupID   string            `json:"groupId"`
+	Name      string            `json:"name"`
+	Members   map[string]string `json:"members"`
+	CreatedAt time.Time         `json:"createdAt"`
+	UpdatedAt time.Time         `json:"updatedAt"`
+}
+
 type Registry struct {
-	Version      int                     `json:"version"`
-	Environments map[string]*Environment `json:"environments"`
-	Repositories map[string]*Repository  `json:"repositories"`
-	Domains      map[string]string       `json:"domains"`
+	Version         int                        `json:"version"`
+	Environments    map[string]*Environment    `json:"environments"`
+	Repositories    map[string]*Repository     `json:"repositories"`
+	Domains         map[string]string          `json:"domains"`
+	Groups          map[string]*Group          `json:"groups,omitempty"`
+	GroupWorkspaces map[string]*GroupWorkspace `json:"groupWorkspaces,omitempty"`
 }
 
 func NewRegistry() *Registry {
 	return &Registry{
-		Version:      RegistryVersion,
-		Environments: map[string]*Environment{},
-		Repositories: map[string]*Repository{},
-		Domains:      map[string]string{},
+		Version:         RegistryVersion,
+		Environments:    map[string]*Environment{},
+		Repositories:    map[string]*Repository{},
+		Domains:         map[string]string{},
+		Groups:          map[string]*Group{},
+		GroupWorkspaces: map[string]*GroupWorkspace{},
 	}
 }
 
@@ -107,6 +135,12 @@ func LoadRegistry(p Paths) (*Registry, error) {
 	}
 	if r.Domains == nil {
 		r.Domains = map[string]string{}
+	}
+	if r.Groups == nil {
+		r.Groups = map[string]*Group{}
+	}
+	if r.GroupWorkspaces == nil {
+		r.GroupWorkspaces = map[string]*GroupWorkspace{}
 	}
 	return &r, nil
 }
@@ -210,6 +244,9 @@ func (r *Registry) ReleaseDomains(id string) {
 }
 
 func (r *Registry) RemoveEnvironment(id string) {
+	if env := r.Environments[id]; env != nil && env.Primary {
+		r.RemoveGroup(id)
+	}
 	delete(r.Environments, id)
 	r.ReleaseDomains(id)
 }
@@ -219,6 +256,93 @@ func (r *Registry) FindEnvironmentByID(id string) *Environment {
 		return nil
 	}
 	return r.Environments[id]
+}
+
+func (r *Registry) GroupByName(name string) *Group {
+	for _, group := range r.Groups {
+		if group.Name == name || group.Slug == name || group.ID == name {
+			return group
+		}
+	}
+	return nil
+}
+
+func (r *Registry) GroupForMember(environmentID string) *Group {
+	for _, group := range r.Groups {
+		for _, member := range group.Members {
+			if member == environmentID {
+				return group
+			}
+		}
+	}
+	return nil
+}
+
+func (r *Registry) GroupWorkspaceByName(groupID, name string) *GroupWorkspace {
+	for _, workspace := range r.GroupWorkspaces {
+		if workspace.GroupID == groupID && workspace.Name == name {
+			return workspace
+		}
+	}
+	return nil
+}
+
+func (r *Registry) GroupWorkspacesFor(groupID string) []*GroupWorkspace {
+	var out []*GroupWorkspace
+	for _, workspace := range r.GroupWorkspaces {
+		if workspace.GroupID == groupID {
+			out = append(out, workspace)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out
+}
+
+func (r *Registry) RemoveGroupMember(groupID, environmentID string) {
+	group := r.Groups[groupID]
+	if group == nil {
+		return
+	}
+	members := group.Members[:0]
+	for _, member := range group.Members {
+		if member != environmentID {
+			members = append(members, member)
+		}
+	}
+	group.Members = members
+	group.UpdatedAt = time.Now().UTC()
+	if len(group.Members) == 0 {
+		delete(r.Groups, groupID)
+	}
+}
+
+func (r *Registry) RemoveGroup(environmentID string) {
+	for id, group := range r.Groups {
+		for _, member := range group.Members {
+			if member == environmentID {
+				r.RemoveGroupMember(id, environmentID)
+				if r.Groups[id] == nil {
+					r.deleteGroupWorkspaces(id)
+				}
+				break
+			}
+		}
+	}
+}
+
+func (r *Registry) deleteGroupWorkspaces(groupID string) {
+	for id, workspace := range r.GroupWorkspaces {
+		if workspace.GroupID != groupID {
+			continue
+		}
+		for _, envID := range workspace.Members {
+			if env := r.Environments[envID]; env != nil && env.GroupWorkspaceID == workspace.ID {
+				env.GroupWorkspaceID = ""
+				env.Touch()
+			}
+		}
+		delete(r.GroupWorkspaces, id)
+	}
 }
 
 func (e *Environment) Touch() { e.UpdatedAt = time.Now().UTC() }

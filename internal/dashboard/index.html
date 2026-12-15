@@ -446,6 +446,8 @@ function urlChips(project) {
 function badges(project) {
   const parts = [];
   if (project.primary) parts.push(`<span class="badge primary">Primary</span>`);
+  if (project.groupName) parts.push(`<span class="badge group">Group ${escapeHTML(project.groupName)}</span>`);
+  if (project.groupWorkspaceId) parts.push(`<span class="badge">Group workspace</span>`);
   if (project.tunnel?.running) parts.push(`<span class="badge tunnel">Tunnel</span>`);
   if (project.workspaceId) parts.push(`<span class="badge">Workspace</span>`);
   if (["pending", "running", "failed"].includes(project.cloneStatus)) {
@@ -463,6 +465,7 @@ function envRow(project) {
     : `<span>registered never</span>`;
   const facts = [
     `<span>branch <span class="mono">${escapeHTML(branch)}</span></span>`,
+    project.groupName ? `<span>group <strong>${escapeHTML(project.groupName)}</strong></span>` : "",
     `<span>${clone}</span>`,
     registered,
     source,
@@ -530,6 +533,7 @@ function visibleProjects() {
       project.branch,
       project.workspaceId,
       project.repositoryName,
+      project.groupName,
     ].some((value) => String(value || "").toLowerCase().includes(query));
   });
 }

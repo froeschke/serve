@@ -36,6 +36,22 @@ type ServiceStatus struct {
 	Running bool   `json:"running"`
 }
 
+type GroupUpMember struct {
+	ProjectID string `json:"projectId"`
+	Name      string `json:"name"`
+	Domain    string `json:"domain,omitempty"`
+	URL       string `json:"url,omitempty"`
+	Workspace bool   `json:"workspace,omitempty"`
+	Status    string `json:"status"`
+	Error     string `json:"error,omitempty"`
+}
+
+type GroupUpResult struct {
+	ID      string          `json:"id"`
+	Name    string          `json:"name"`
+	Members []GroupUpMember `json:"members"`
+}
+
 type UpResult struct {
 	ProjectID    string            `json:"projectId"`
 	Domain       string            `json:"domain"`
@@ -46,6 +62,7 @@ type UpResult struct {
 	Notes        []string          `json:"notes,omitempty"`
 	Certificate  string            `json:"certificate,omitempty"`
 	DashboardURL string            `json:"dashboardUrl,omitempty"`
+	Group        *GroupUpResult    `json:"group,omitempty"`
 }
 
 func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
@@ -53,9 +70,37 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	selection, err := a.groupStartSelection(ctx, c)
+	if err != nil {
+		return nil, err
+	}
 	if err := a.requireDocker(ctx); err != nil {
 		return nil, err
 	}
+	cert, err := a.ensureUpCertificate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if selection == nil {
+		return a.upResolved(ctx, c, opts, cert)
+	}
+	return a.upGroup(ctx, c, selection, opts, cert)
+}
+
+func (a *App) ensureUpCertificate(ctx context.Context) (string, error) {
+	cert, err := proxy.New(a.Paths, a.Global, a.Docker).Ensure(ctx)
+	if err != nil {
+		return "", err
+	}
+	if !cert.Trusted {
+		for _, note := range cert.Notes {
+			a.UI.Warn("%s", note)
+		}
+	}
+	return cert.Provider, nil
+}
+
+func (a *App) upResolved(ctx context.Context, c *Context, opts UpOptions, certificate string) (*UpResult, error) {
 	if c.Adapter != nil {
 		if err := c.Adapter.Prepare(ctx, c.Plan); err != nil {
 			return nil, err
@@ -63,16 +108,6 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 	}
 	if err := proxy.ValidatePlanRoutes(c.Plan); err != nil {
 		return nil, err
-	}
-
-	cert, err := proxy.New(a.Paths, a.Global, a.Docker).Ensure(ctx)
-	if err != nil {
-		return nil, err
-	}
-	if !cert.Trusted {
-		for _, note := range cert.Notes {
-			a.UI.Warn("%s", note)
-		}
 	}
 
 	if err := a.writeGenerated(c); err != nil {
@@ -152,7 +187,7 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 		Diagnostics:  c.Plan.Diagnostics,
 		Created:      c.Created,
 		Notes:        c.Notes,
-		Certificate:  cert.Provider,
+		Certificate:  certificate,
 		DashboardURL: dashboard.PublicURL,
 	}, nil
 }

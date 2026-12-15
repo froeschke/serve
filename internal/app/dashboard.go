@@ -46,6 +46,21 @@ func (a *App) Dashboard(ctx context.Context) (*dashboard.Report, error) {
 		if repo := reg.Repositories[env.RepositoryID]; repo != nil {
 			repositoryName = repo.Name
 		}
+		groupID := ""
+		groupName := ""
+		groupWorkspaceID := ""
+		if env.Primary {
+			if group := reg.GroupForMember(env.ID); group != nil {
+				groupID = group.ID
+				groupName = group.Name
+			}
+		} else if gw := reg.GroupWorkspaces[env.GroupWorkspaceID]; gw != nil {
+			if group := reg.Groups[gw.GroupID]; group != nil {
+				groupID = group.ID
+				groupName = group.Name
+				groupWorkspaceID = gw.ID
+			}
+		}
 		project := dashboard.Project{
 			ID:                  env.ID,
 			Name:                env.Name,
@@ -57,6 +72,9 @@ func (a *App) Dashboard(ctx context.Context) (*dashboard.Report, error) {
 			RepositoryID:        env.RepositoryID,
 			RepositoryName:      repositoryName,
 			WorkspaceID:         env.WorkspaceID,
+			GroupID:             groupID,
+			GroupName:           groupName,
+			GroupWorkspaceID:    groupWorkspaceID,
 			Branch:              env.Branch,
 			SourceEnvironmentID: env.SourceEnvironmentID,
 			Ownership:           env.Ownership,

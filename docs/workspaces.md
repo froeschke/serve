@@ -1,7 +1,9 @@
 # Workspaces
 
-Workspaces are native Git linked worktrees, not copies. A repository group has
-one primary environment and zero or more workspaces. Each workspace has its own
+Workspaces are native Git linked worktrees, not copies. A repository has one
+primary environment and zero or more workspaces. When the project belongs to a
+local project group, creating a workspace also creates and links matching
+workspaces in the other group members; see [Project groups](groups.md). Each workspace has its own
 Compose project, network, domains, database, Redis, Mailpit, Floci storage, queue
 workers, scheduler, Vite process and data volumes.
 
