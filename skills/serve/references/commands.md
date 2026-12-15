@@ -123,6 +123,24 @@ Alias: `serve ws`.
 dirty/ignored-file checks; `--purge --yes` deletes data volumes. Removing a
 workspace never deletes its branch or the primary checkout.
 
+## Project groups
+
+Groups are stored only in the local Serve registry; they are not written to
+`serve.yaml` or Git.
+
+| Command | Meaning |
+| --- | --- |
+| `serve group create <name> <project> <project>...` | Create a local group from registered or new primary projects. |
+| `serve group add <name> <project>...` | Add projects to a group. |
+| `serve group remove <name> <project>...` | Detach projects and their group workspaces without deleting files or data. |
+| `serve group list\|show <name>` | Inspect members and group workspaces. |
+| `serve group delete <name>` | Delete group metadata and detach its workspaces. |
+
+`serve up` in a grouped primary starts every primary in the group. Creating a
+workspace from a member creates matching worktrees across every Git member;
+starting one starts the corresponding workspace in every member. Destructive
+and stopping workspace commands remain scoped to the named environment.
+
 ## Routing, proxy, certificates, tunnels
 
 | Command | Meaning |

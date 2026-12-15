@@ -49,11 +49,30 @@ func newWorkspaceCreateCommand(opts *Options) *cobra.Command {
 				create.Target = targetArg(opts, nil)
 			}
 			workspace, err := a.WorkspaceCreate(cmd.Context(), create)
-			if err != nil {
+			if workspace == nil || (err != nil && workspace.GroupID == "") {
 				return err
 			}
 			if opts.JSON {
-				return ui.EmitJSON(workspace)
+				if emitErr := ui.EmitJSON(workspace); emitErr != nil {
+					return emitErr
+				}
+				return err
+			}
+			if workspace.GroupID != "" {
+				ui.Success("Created group workspace %s in group %s", workspace.Name, workspace.GroupName)
+				for _, member := range workspace.Members {
+					ui.Info("member   %-20s %s", member.Name, member.Path)
+					if member.URL != "" {
+						ui.Info("  %s", member.URL)
+					}
+				}
+				if create.NoStart {
+					ui.Info("next     serve workspace up %s", workspace.Name)
+				}
+				return err
+			}
+			if err != nil {
+				return err
 			}
 			ui.Success("Created workspace %s at %s", workspace.Name, workspace.Path)
 			ui.Info("url      %s", workspace.URL)
@@ -100,6 +119,9 @@ func newWorkspaceListCommand(opts *Options) *cobra.Command {
 					role = "primary"
 				}
 				ui.Printf("%-10s %-10s %-10s %s\n", ws.Name, role, ws.Status, ws.Path)
+				if ws.GroupName != "" {
+					ui.Printf("  group %s\n", ws.GroupName)
+				}
 				if ws.URL != "" {
 					ui.Printf("  %s\n", ws.URL)
 				}
@@ -131,6 +153,12 @@ func newWorkspaceStatusCommand(opts *Options) *cobra.Command {
 			ui.Printf("  branch   %s\n", ws.Branch)
 			ui.Printf("  url      %s\n", ws.URL)
 			ui.Printf("  clone    %s\n", ws.CloneStatus)
+			if ws.GroupName != "" {
+				ui.Printf("  group    %s\n", ws.GroupName)
+				for _, member := range ws.Members {
+					ui.Printf("  member   %-20s %s\n", member.Name, member.Path)
+				}
+			}
 			return nil
 		},
 	}
@@ -171,11 +199,11 @@ func newWorkspaceUpCommand(opts *Options) *cobra.Command {
 				return err
 			}
 			result, err := a.WorkspaceUp(cmd.Context(), targetArg(opts, nil), args[0], up)
+			if handled, outErr := emitGroupOutcome(ui, opts, result, err); handled {
+				return outErr
+			}
 			if err != nil {
 				return err
-			}
-			if opts.JSON {
-				return ui.EmitJSON(result)
 			}
 			ui.Success("%s is running", result.Domain)
 			printURLs(ui, result.URLs)
@@ -242,11 +270,11 @@ func newWorkspaceResumeCommand(opts *Options) *cobra.Command {
 				return err
 			}
 			result, err := a.WorkspaceResume(cmd.Context(), targetArg(opts, nil), args[0], app.UpOptions{})
+			if handled, outErr := emitGroupOutcome(ui, opts, result, err); handled {
+				return outErr
+			}
 			if err != nil {
 				return err
-			}
-			if opts.JSON {
-				return ui.EmitJSON(result)
 			}
 			ui.Success("Resumed workspace %s", args[0])
 			printURLs(ui, result.URLs)

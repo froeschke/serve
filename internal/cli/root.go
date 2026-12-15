@@ -68,6 +68,7 @@ func NewRootCommand(stdout, stderr io.Writer) *cobra.Command {
 		newProxyCommand(opts),
 		newCertsCommand(opts),
 		newWorkspaceCommand(opts),
+		newGroupCommand(opts),
 		newSnapshotCommand(opts),
 		newDestroyCommand(opts),
 		newVersionCommand(opts),

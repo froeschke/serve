@@ -15,6 +15,7 @@ port is needed in the address. It does not start, stop or modify projects.
 The page refreshes every 15 seconds and shows:
 
 - projects grouped by repository, with every primary checkout and workspace;
+- local project group membership and linked group workspace badges;
 - running, stopped or incomplete status;
 - app, Mailpit, Vite or Node dev server, and S3 URLs;
 - a running Cloudflare quick tunnel, its public URL and tunnel container state;

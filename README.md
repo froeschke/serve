@@ -167,7 +167,8 @@ ephemeral and public; do not start one for data you would not publish.
 
 Open `https://localhost` for a read-only view of every registered
 project, grouped by repository with its primary checkout and workspaces,
-including live service health, URLs, branches, clone status and a running
+including local group membership and group workspace labels, live service
+health, URLs, branches, clone status and a running
 Cloudflare quick tunnel with its public URL. The dashboard starts and stops
 with the global proxy and needs no explicit port.
 `serve dashboard --open` ensures it is running and opens it.
@@ -201,6 +202,7 @@ with the global proxy and needs no explicit port.
 | `serve workspace create\|list\|status\|path` | Create and inspect Git worktree workspaces. |
 | `serve workspace up\|down\|exec\|resume\|refresh` | Operate one workspace. |
 | `serve workspace remove <name>` | Stop and unregister a workspace (preserves worktree/data by default). |
+| `serve group create\|add\|remove\|list\|show\|delete` | Manage local-only groups of projects. |
 | `serve snapshot create\|list\|restore\|delete` | Save and restore database dumps. |
 | `serve destroy [--volumes] --yes` | DESTRUCTIVE: stop and unregister an environment. |
 
@@ -250,6 +252,7 @@ binary itself and loads its detailed references only when a task needs them.
 - [Composer and npm tooling](docs/tooling.md)
 - [Networking and HTTPS](docs/networking.md)
 - [Workspaces](docs/workspaces.md)
+- [Project groups](docs/groups.md)
 - [Services](docs/services.md)
 - [Troubleshooting](docs/troubleshooting.md)
 
@@ -284,6 +287,25 @@ leaf is regenerated automatically when a new project is registered, so
 `mail.shop.localhost` and `nuxt.shop.localhost` are covered too. Run
 `serve certs trust` once to install the CA in the host trust store (this may
 prompt for your password). The CA private key is never mounted into containers.
+
+## Project groups
+
+Group related projects to start and work on them together:
+
+```sh
+serve group create acme ~/projects/api ~/projects/web
+serve group show acme
+cd ~/projects/api
+serve up
+serve workspace create billing
+```
+
+Groups are stored only in Serve's local registry. Starting one primary project
+starts every project in its group. Creating a workspace from a grouped project
+creates matching worktrees and environments for every member, and starting that
+workspace starts every member's workspace. Each project keeps its own stack and
+data. Group commands never delete worktrees or volumes. See
+`docs/groups.md` for the full behavior.
 
 ## Workspaces
 

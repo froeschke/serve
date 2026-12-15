@@ -43,6 +43,9 @@ type Project struct {
 	RepositoryID        string            `json:"repositoryId,omitempty"`
 	RepositoryName      string            `json:"repositoryName,omitempty"`
 	WorkspaceID         string            `json:"workspaceId,omitempty"`
+	GroupID             string            `json:"groupId,omitempty"`
+	GroupName           string            `json:"groupName,omitempty"`
+	GroupWorkspaceID    string            `json:"groupWorkspaceId,omitempty"`
 	Branch              string            `json:"branch,omitempty"`
 	SourceEnvironmentID string            `json:"sourceEnvironmentId,omitempty"`
 	Ownership           string            `json:"ownership,omitempty"`

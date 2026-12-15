@@ -24,11 +24,11 @@ func newUpCommand(opts *Options) *cobra.Command {
 			}
 			up.Target = targetArg(opts, args)
 			result, err := a.Up(cmd.Context(), up)
+			if handled, outErr := emitGroupOutcome(ui, opts, result, err); handled {
+				return outErr
+			}
 			if err != nil {
 				return err
-			}
-			if opts.JSON {
-				return ui.EmitJSON(result)
 			}
 			ui.Success("%s is running", result.Domain)
 			printURLs(ui, result.URLs)
@@ -142,11 +142,11 @@ func newRestartCommand(opts *Options) *cobra.Command {
 				return nil
 			}
 			result, err := a.Restart(cmd.Context(), up)
+			if handled, outErr := emitGroupOutcome(ui, opts, result, err); handled {
+				return outErr
+			}
 			if err != nil {
 				return err
-			}
-			if opts.JSON {
-				return ui.EmitJSON(result)
 			}
 			ui.Success("%s restarted", result.Domain)
 			printURLs(ui, result.URLs)
@@ -418,6 +418,31 @@ func printPlan(ui *UI, p *plan.RuntimePlan) {
 		}
 		ui.Printf("    %-12s %s\n", svc.ID, image)
 	}
+}
+
+func emitGroupOutcome(ui *UI, opts *Options, result *app.UpResult, startErr error) (bool, error) {
+	if opts.JSON {
+		if result != nil {
+			if err := ui.EmitJSON(result); err != nil {
+				return true, err
+			}
+		}
+		return true, startErr
+	}
+	if result != nil && result.Group != nil {
+		for _, member := range result.Group.Members {
+			if member.Error != "" {
+				ui.Warn("%s failed: %s", member.Name, member.Error)
+				continue
+			}
+			ui.Success("%s is running", member.Domain)
+			if member.URL != "" {
+				ui.Info("  %s", member.URL)
+			}
+		}
+		return true, startErr
+	}
+	return false, nil
 }
 
 func printURLs(ui *UI, urls map[string]string) {

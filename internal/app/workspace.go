@@ -18,19 +18,23 @@ import (
 )
 
 type Workspace struct {
-	Name                string `json:"name"`
-	WorkspaceID         string `json:"workspaceId,omitempty"`
-	Path                string `json:"path"`
-	Branch              string `json:"branch,omitempty"`
-	BaseCommit          string `json:"baseCommit,omitempty"`
-	Domain              string `json:"domain,omitempty"`
-	URL                 string `json:"url,omitempty"`
-	Status              string `json:"status"`
-	Primary             bool   `json:"primary"`
-	Ownership           string `json:"ownership,omitempty"`
-	CloneStatus         string `json:"cloneStatus,omitempty"`
-	SourceEnvironmentID string `json:"sourceEnvironmentId,omitempty"`
-	Cloned              bool   `json:"cloned"`
+	Name                string      `json:"name"`
+	WorkspaceID         string      `json:"workspaceId,omitempty"`
+	Path                string      `json:"path"`
+	Branch              string      `json:"branch,omitempty"`
+	BaseCommit          string      `json:"baseCommit,omitempty"`
+	Domain              string      `json:"domain,omitempty"`
+	URL                 string      `json:"url,omitempty"`
+	Status              string      `json:"status"`
+	Primary             bool        `json:"primary"`
+	Ownership           string      `json:"ownership,omitempty"`
+	CloneStatus         string      `json:"cloneStatus,omitempty"`
+	SourceEnvironmentID string      `json:"sourceEnvironmentId,omitempty"`
+	Cloned              bool        `json:"cloned"`
+	GroupID             string      `json:"groupId,omitempty"`
+	GroupName           string      `json:"groupName,omitempty"`
+	GroupWorkspaceID    string      `json:"groupWorkspaceId,omitempty"`
+	Members             []Workspace `json:"members,omitempty"`
 }
 
 type WorkspaceCreateOptions struct {
@@ -53,6 +57,15 @@ func (a *App) WorkspaceCreate(ctx context.Context, opts WorkspaceCreateOptions) 
 	parent, err := a.Resolve(ctx, ResolveOptions{Target: opts.Target, Register: true})
 	if err != nil {
 		return nil, err
+	}
+	reg, err := state.LoadRegistry(a.Paths)
+	if err != nil {
+		return nil, err
+	}
+	if parent.Environment.Primary {
+		if group := reg.GroupForMember(parent.Environment.ID); group != nil {
+			return a.workspaceCreateGroup(ctx, parent, group.ID, name, opts)
+		}
 	}
 	if parent.Repository == nil {
 		return nil, fmt.Errorf("%s is not a Git repository; workspaces require Git worktrees", parent.Canonical)
@@ -185,14 +198,20 @@ func (a *App) WorkspaceList(ctx context.Context, target string) ([]Workspace, er
 	var out []Workspace
 	if c.Repository != nil {
 		if primary := reg.PrimaryFor(c.Repository.ID); primary != nil {
-			out = append(out, workspaceFromEnvironment(primary))
+			ws := workspaceFromEnvironment(primary)
+			decorateWorkspaceGroup(reg, &ws, primary)
+			out = append(out, ws)
 		}
 		for _, env := range reg.WorkspacesFor(c.Repository.ID) {
-			out = append(out, workspaceFromEnvironment(env))
+			ws := workspaceFromEnvironment(env)
+			decorateWorkspaceGroup(reg, &ws, env)
+			out = append(out, ws)
 		}
 		return out, nil
 	}
-	out = append(out, workspaceFromEnvironment(c.Environment))
+	ws := workspaceFromEnvironment(c.Environment)
+	decorateWorkspaceGroup(reg, &ws, c.Environment)
+	out = append(out, ws)
 	return out, nil
 }
 
@@ -211,7 +230,25 @@ func workspaceFromEnvironment(env *state.Environment) Workspace {
 		CloneStatus:         env.CloneStatus,
 		SourceEnvironmentID: env.SourceEnvironmentID,
 		Cloned:              env.CloneStatus == state.CloneComplete || env.CloneStatus == state.CloneSkipped,
+		GroupWorkspaceID:    env.GroupWorkspaceID,
 	}
+}
+
+func decorateWorkspaceGroup(reg *state.Registry, ws *Workspace, env *state.Environment) {
+	if ws == nil || env == nil {
+		return
+	}
+	gw := reg.GroupWorkspaces[env.GroupWorkspaceID]
+	if gw == nil {
+		return
+	}
+	group := reg.Groups[gw.GroupID]
+	if group == nil {
+		return
+	}
+	ws.GroupID = group.ID
+	ws.GroupName = group.Name
+	ws.GroupWorkspaceID = gw.ID
 }
 
 func (a *App) workspaceEnvironment(ctx context.Context, target, name string) (*state.Environment, *state.Repository, error) {
@@ -239,6 +276,11 @@ func (a *App) WorkspaceStatus(ctx context.Context, target, name string) (*Worksp
 		return nil, err
 	}
 	ws := workspaceFromEnvironment(env)
+	if env.GroupWorkspaceID != "" {
+		if grouped, groupErr := a.groupWorkspaceView(env.GroupWorkspaceID, env.ID); groupErr == nil {
+			ws = *grouped
+		}
+	}
 	if status, statusErr := a.Status(ctx, env.CanonicalRoot); statusErr == nil {
 		ws.Status = status.Status
 		ws.URL = status.URLs["app"]
