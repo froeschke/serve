@@ -33,6 +33,7 @@ var PHPReleases = []PHPRelease{
 	{Minor: "8.3", Image: "serversideup/php:8.3-fpm-trixie-" + ServerSideUpPHPTag},
 	{Minor: "8.4", Image: "serversideup/php:8.4-fpm-trixie-" + ServerSideUpPHPTag},
 	{Minor: "8.5", Image: "serversideup/php:8.5-fpm-trixie-" + ServerSideUpPHPTag},
+	{Minor: "8.6", Image: "serversideup/php:8.6-fpm-trixie-" + ServerSideUpPHPTag},
 }
 
 func SupportedPHPMinors() []string {
