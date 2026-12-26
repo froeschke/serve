@@ -22,7 +22,7 @@ import (
 
 const (
 	ProjectName = "serve-proxy"
-	NetworkName = "serve-proxy"
+	NetworkName = plan.ProxyNetwork
 	ServiceName = "traefik"
 )
 

@@ -84,7 +84,15 @@ func FromPlan(p *plan.RuntimePlan) (*File, error) {
 		if len(sp.Networks) > 0 {
 			svc.Networks = map[string]*NetworkAttach{}
 			for _, n := range sp.Networks {
+				// Compose publishes the generic service name as an alias on every
+				// network it manages, which collides on the shared proxy network.
+				if n == plan.ProxyNetwork {
+					continue
+				}
 				svc.Networks[n] = &NetworkAttach{}
+			}
+			if len(svc.Networks) == 0 {
+				svc.Networks = nil
 			}
 		}
 		f.Services[sp.ID] = svc
