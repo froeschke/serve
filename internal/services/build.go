@@ -83,7 +83,7 @@ func buildServices(opts Options, p *plan.RuntimePlan) []plan.ServicePlan {
 		},
 		DependsOn: []string{"php"},
 		Restart:   "unless-stopped",
-		Networks:  []string{"default", "serve-proxy"},
+		Networks:  []string{"default", plan.ProxyNetwork},
 		Proxy:     &plan.ProxyRoute{Domain: p.Domain, Port: 80},
 		Healthcheck: &plan.Healthcheck{
 			Test:     []string{"CMD-SHELL", "wget -q --spider http://127.0.0.1/nginx-health || exit 1"},
@@ -258,7 +258,7 @@ func mailpitService(opts Options, p *plan.RuntimePlan, labels func(map[string]st
 		},
 		Volumes:  []plan.VolumePlan{{Key: "mailpit-data", Name: p.ProjectID + "_mailpit-data", Target: "/data"}},
 		Restart:  "unless-stopped",
-		Networks: []string{"default", "serve-proxy"},
+		Networks: []string{"default", plan.ProxyNetwork},
 		Proxy:    &plan.ProxyRoute{Domain: p.Mailpit.Domain, Port: 8025},
 		Labels:   labels(traefikLabels(p.ProjectID+"-mail", p.Mailpit.Domain, 8025)),
 	}
@@ -287,7 +287,7 @@ func flociService(p *plan.RuntimePlan, labels func(map[string]string) map[string
 		},
 		Volumes:  []plan.VolumePlan{{Key: "floci-data", Name: p.Floci.Volume, Target: "/data"}},
 		Restart:  "unless-stopped",
-		Networks: []string{"default", "serve-proxy"},
+		Networks: []string{"default", plan.ProxyNetwork},
 		Proxy:    &plan.ProxyRoute{Domain: p.Floci.Domain, Port: 4566},
 		Labels:   labels(s3Labels),
 	}
@@ -394,7 +394,7 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 		Volumes:     volumes,
 		Restart:     "unless-stopped",
 		StopGrace:   "10s",
-		Networks:    []string{"default", "serve-proxy"},
+		Networks:    []string{"default", plan.ProxyNetwork},
 		Labels:      labels(nil),
 	}
 	// The Laravel stack starts the dev server only alongside nginx, so order
@@ -405,14 +405,13 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 	if p.Node.DevServer != "" {
 		svc.Proxy = &plan.ProxyRoute{Domain: p.Node.Domain, Port: p.Node.Port, Websocket: true}
 		svc.Labels = labels(traefikLabels(p.ProjectID+"-"+p.Node.DevServer, p.Node.Domain, p.Node.Port))
-		// A Laravel project has no root index.html, so Vite answers "/" with
-		// 404. Probe the always-present client entry instead.
-		healthPath := "/"
-		if p.Node.DevServer == node.DevServerVite {
-			healthPath = "/@vite/client"
-		}
+		// Traefik removes Docker routes for unhealthy containers. Probe the TCP
+		// listener rather than an HTTP path: dev servers may answer / with a
+		// redirect or 404, and an HTTP failure would silently unpublish the route
+		// even though the container is serving.
+		probe := fmt.Sprintf(`node -e "const s=require('net').connect(%d,'127.0.0.1');s.setTimeout(2000,()=>process.exit(1));s.on('connect',()=>{s.end();process.exit(0)});s.on('error',()=>process.exit(1))"`, p.Node.Port)
 		svc.Healthcheck = &plan.Healthcheck{
-			Test:     []string{"CMD-SHELL", fmt.Sprintf("wget -q --spider http://127.0.0.1:%d%s || exit 1", p.Node.Port, healthPath)},
+			Test:     []string{"CMD-SHELL", probe},
 			Interval: "5s", Timeout: "3s", Retries: 60, StartPeriod: "30s",
 		}
 	}
@@ -422,7 +421,7 @@ func nodeService(opts Options, p *plan.RuntimePlan, labels func(map[string]strin
 func traefikLabels(router, domain string, port int) map[string]string {
 	return map[string]string{
 		"traefik.enable":                                                "true",
-		"traefik.docker.network":                                        "serve-proxy",
+		"traefik.docker.network":                                        plan.ProxyNetwork,
 		"traefik.http.routers." + router + ".rule":                      "Host(`" + domain + "`)",
 		"traefik.http.routers." + router + ".entrypoints":               "websecure",
 		"traefik.http.routers." + router + ".tls":                       "true",

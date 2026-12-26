@@ -523,7 +523,17 @@ func (a *App) ensureDataServices(ctx context.Context, c *Context) error {
 		return nil
 	}
 	dir := a.Paths.ProjectDir(c.Plan.ProjectID)
+	if err := a.Docker.ComposeUpServicesNoStart(ctx, dir, c.Plan.ProjectID, a.composeFiles(c), services...); err != nil {
+		return err
+	}
+	changedRunning, err := a.syncProjectNetworks(ctx, c)
+	if err != nil {
+		return fmt.Errorf("configure container networks: %w", err)
+	}
 	if err := a.Docker.ComposeUpServices(ctx, dir, c.Plan.ProjectID, a.composeFiles(c), services...); err != nil {
+		return err
+	}
+	if err := a.refreshProxyAfterNetworkChange(ctx, changedRunning); err != nil {
 		return err
 	}
 	if c.Plan.HasService("db") {

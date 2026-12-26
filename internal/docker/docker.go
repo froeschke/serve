@@ -136,6 +136,22 @@ func (c *CLI) ComposeUp(ctx context.Context, projectDir, project string, files [
 	return c.Compose(ctx, projectDir, project, files, args...)
 }
 
+// ComposeUpNoStart lets Serve attach shared network aliases before Traefik
+// observes the container start event.
+func (c *CLI) ComposeUpNoStart(ctx context.Context, projectDir, project string, files []string, build bool) error {
+	args := []string{"up", "-d", "--remove-orphans", "--no-start"}
+	if build {
+		args = append(args, "--build")
+	}
+	return c.Compose(ctx, projectDir, project, files, args...)
+}
+
+func (c *CLI) ComposeUpServicesNoStart(ctx context.Context, projectDir, project string, files []string, services ...string) error {
+	args := []string{"up", "-d", "--remove-orphans", "--no-start"}
+	args = append(args, services...)
+	return c.Compose(ctx, projectDir, project, files, args...)
+}
+
 func (c *CLI) ComposeDown(ctx context.Context, projectDir, project string, files []string, profiles ...string) error {
 	return c.Run(ctx, composeArgs(projectDir, project, files, profileFlags(profiles), []string{"down", "--remove-orphans"})...)
 }
@@ -232,6 +248,11 @@ type State struct {
 	} `json:"Health"`
 }
 
+type ContainerNetwork struct {
+	Aliases   []string `json:"Aliases"`
+	IPAddress string   `json:"IPAddress"`
+}
+
 func (c *CLI) Inspect(ctx context.Context, container string) (State, error) {
 	out, err := c.Output(ctx, "inspect", "--format", "{{json .State}}", container)
 	if err != nil {
@@ -242,6 +263,66 @@ func (c *CLI) Inspect(ctx context.Context, container string) (State, error) {
 		return State{}, fmt.Errorf("parse docker inspect state: %w", err)
 	}
 	return s, nil
+}
+
+func (c *CLI) ContainerNetworks(ctx context.Context, container string) (map[string]ContainerNetwork, error) {
+	out, err := c.Output(ctx, "inspect", "--format", "{{json .NetworkSettings.Networks}}", container)
+	if err != nil {
+		return nil, err
+	}
+	var networks map[string]ContainerNetwork
+	if err := json.Unmarshal(bytes.TrimSpace(out), &networks); err != nil {
+		return nil, fmt.Errorf("parse docker inspect networks: %w", err)
+	}
+	if networks == nil {
+		networks = map[string]ContainerNetwork{}
+	}
+	return networks, nil
+}
+
+func (c *CLI) ContainerLabels(ctx context.Context, container string) (map[string]string, error) {
+	out, err := c.Output(ctx, "inspect", "--format", "{{json .Config.Labels}}", container)
+	if err != nil {
+		return nil, err
+	}
+	var labels map[string]string
+	if err := json.Unmarshal(bytes.TrimSpace(out), &labels); err != nil {
+		return nil, fmt.Errorf("parse docker inspect labels: %w", err)
+	}
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	return labels, nil
+}
+
+func (c *CLI) RunningContainerIDsWithLabel(ctx context.Context, key, value string) ([]string, error) {
+	out, err := c.Output(ctx, "ps", "-q", "--filter", "label="+key+"="+value)
+	if err != nil {
+		return nil, err
+	}
+	var ids []string
+	for _, line := range strings.Split(string(out), "\n") {
+		if id := strings.TrimSpace(line); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	sort.Strings(ids)
+	return ids, nil
+}
+
+func (c *CLI) NetworkConnect(ctx context.Context, network, container string, aliases ...string) error {
+	args := []string{"network", "connect"}
+	for _, alias := range aliases {
+		if alias != "" {
+			args = append(args, "--alias", alias)
+		}
+	}
+	args = append(args, network, container)
+	return c.Run(ctx, args...)
+}
+
+func (c *CLI) NetworkDisconnect(ctx context.Context, network, container string) error {
+	return c.Run(ctx, "network", "disconnect", network, container)
 }
 
 func (c *CLI) WaitHealthy(ctx context.Context, projectDir, project string, files []string, service string, timeout time.Duration) error {

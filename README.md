@@ -274,9 +274,12 @@ binary itself and loads its detailed references only when a task needs them.
   convention, and the shared certificate is extended with a per-project
   wildcard when a project registers.
 - One global Traefik container owns ports 80 and 443 and joins the shared
-  `serve-proxy` network. Project databases, Redis, SMTP and S3 are internal to
-  each project network and are never published to the host unless
-  `services.database.expose_port` is enabled.
+  `serve-proxy` network. Projects keep service names internal to their own
+  network; routed services join `serve-proxy` with project-scoped aliases, so
+  names such as `php` or `web` never resolve to another project. Project
+  databases, Redis, SMTP and S3 are internal to each project network and are
+  never published to the host unless `services.database.expose_port` is
+  enabled.
 
 ## Certificates
 

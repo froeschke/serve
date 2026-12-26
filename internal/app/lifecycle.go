@@ -81,6 +81,7 @@ func (a *App) Up(ctx context.Context, opts UpOptions) (*UpResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	a.ensureNetworkMigration(ctx)
 	if selection == nil {
 		return a.upResolved(ctx, c, opts, cert)
 	}
@@ -147,7 +148,17 @@ func (a *App) upResolved(ctx context.Context, c *Context, opts UpOptions, certif
 	}
 
 	a.UI.Step("Starting %s", c.Plan.Domain)
-	if err := a.Docker.ComposeUp(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), opts.Build); err != nil {
+	if err := a.Docker.ComposeUpNoStart(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), opts.Build); err != nil {
+		return nil, err
+	}
+	changedRunning, err := a.syncProjectNetworks(ctx, c)
+	if err != nil {
+		return nil, fmt.Errorf("configure container networks: %w", err)
+	}
+	if err := a.Docker.ComposeUp(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), false); err != nil {
+		return nil, err
+	}
+	if err := a.refreshProxyAfterNetworkChange(ctx, changedRunning); err != nil {
 		return nil, err
 	}
 
@@ -256,13 +267,24 @@ func (a *App) RestartService(ctx context.Context, target, service string) error 
 	if err := a.requireDocker(ctx); err != nil {
 		return err
 	}
+	a.ensureNetworkMigration(ctx)
+	var restartErr error
 	if service == "" {
-		return a.Docker.ComposeRestart(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c))
+		restartErr = a.Docker.ComposeRestart(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c))
+	} else {
+		if !c.Plan.HasService(service) {
+			return fmt.Errorf("service %q is not part of this environment (available: %s)", service, strings.Join(serviceIDs(c.Plan), ", "))
+		}
+		restartErr = a.Docker.ComposeRestart(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), service)
 	}
-	if !c.Plan.HasService(service) {
-		return fmt.Errorf("service %q is not part of this environment (available: %s)", service, strings.Join(serviceIDs(c.Plan), ", "))
+	if restartErr != nil {
+		return restartErr
 	}
-	return a.Docker.ComposeRestart(ctx, a.Paths.ProjectDir(c.Environment.ID), c.Environment.ComposeProject, a.composeFiles(c), service)
+	changedRunning, err := a.syncProjectNetworks(ctx, c)
+	if err != nil {
+		return err
+	}
+	return a.refreshProxyAfterNetworkChange(ctx, changedRunning)
 }
 
 type StatusReport struct {

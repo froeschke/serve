@@ -1,6 +1,8 @@
 package plan
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"strings"
 )
@@ -10,6 +12,26 @@ const (
 	LevelWarn  = "warn"
 	LevelError = "error"
 )
+
+const ProxyNetwork = "serve-proxy"
+
+func ProxyAlias(projectID, serviceID string) string {
+	alias := strings.Trim(strings.ToLower(projectID+"-"+serviceID), "-")
+	if alias == "" {
+		alias = "serve"
+	}
+	if len(alias) <= 63 {
+		return alias
+	}
+	sum := sha256.Sum256([]byte(alias))
+	suffix := hex.EncodeToString(sum[:4])
+	keep := 63 - len(suffix) - 1
+	alias = strings.TrimRight(alias[:keep], "-")
+	if alias == "" {
+		return suffix
+	}
+	return alias + "-" + suffix
+}
 
 type Diagnostic struct {
 	Level   string `json:"level" yaml:"level"`

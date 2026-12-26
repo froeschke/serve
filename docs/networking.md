@@ -67,6 +67,14 @@ Project stacks are separate Compose projects (`serve-<slug>-<hash>`). Stopping
 one project leaves the proxy and other projects running. `serve down` does not
 stop Traefik.
 
+Routed services join `serve-proxy` after Compose starts, using project-scoped
+aliases such as `serve-shop-abc123-web`. Compose itself only attaches services
+to their private project network: Compose always registers a service's generic
+name (`php`, `web`, `node`, ...) as a network alias, which would collide on a
+shared network. Internal names therefore stay project-local, while `serve up`
+reconciles network attachments (including removing stale attachments from
+older Serve layouts) without deleting containers or volumes.
+
 HTTP requests redirect to HTTPS. Non-HTTP services are not published to the
 host by default:
 

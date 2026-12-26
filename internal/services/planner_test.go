@@ -519,8 +519,14 @@ func TestBuildPlanViteWrapperMountsOutsideNodeModules(t *testing.T) {
 	if strings.Index(command, "npm ci") > strings.Index(command, "cp /opt/serve/vite-server.mjs") {
 		t.Error("the wrapper must be copied after the install step")
 	}
-	if svc.Healthcheck == nil || !strings.Contains(strings.Join(svc.Healthcheck.Test, " "), "/@vite/client") {
-		t.Errorf("vite healthcheck must probe /@vite/client: %+v", svc.Healthcheck)
+	// Traefik removes routes for unhealthy containers, so the probe must not
+	// depend on an HTTP path (Vite answers / with 404 in a Laravel app).
+	if svc.Healthcheck == nil {
+		t.Fatal("missing vite healthcheck")
+	}
+	test := strings.Join(svc.Healthcheck.Test, " ")
+	if strings.Contains(test, "http://") || !strings.Contains(test, "connect(5173") {
+		t.Errorf("vite healthcheck must probe the TCP listener on 5173: %+v", svc.Healthcheck)
 	}
 }
 
